@@ -1,45 +1,31 @@
+const servicesOf = (job) => Array.isArray(job.services) && job.services.length ? job.services : [job.service || "gem_farm"];
+
 export function hasJobReachedCompletion(job) {
-  if (job.service === "gem_farm") {
-    return job.updates.reduce(
-      (sum, entry) => sum + (Number(entry.gemsEarned) || 0),
-      0,
-    ) >= job.targetGems;
-  }
-
-  if (job.service === "ore_farm") {
-    const totals = {};
-    for (const entry of job.updates)
-      for (const log of entry.oreLogs || [])
-        totals[log.oreType] = (totals[log.oreType] || 0) + (Number(log.earned) || 0);
-    return job.oreTypes.length > 0 && job.oreTypes.every((oreType) => {
-      const target = Number(job.oreTargets?.[oreType]);
-      return Number.isInteger(target) && target > 0 && (totals[oreType] || 0) >= target;
-    });
-  }
-
-  if (job.service === "oculus_farm") {
-    const totals = {};
-    for (const entry of job.updates)
-      for (const log of entry.oculusLogs || [])
-        totals[log.oculusType] = (totals[log.oculusType] || 0) + (Number(log.earned) || 0);
-    return job.oculusTypes.length > 0 && job.oculusTypes.every((type) => {
-      const target = Number(job.oculusTargets?.[type]);
-      return Number.isInteger(target) && target > 0 && (totals[type] || 0) >= target;
-    });
-  }
-
-  if (job.service === "world_quest" || job.service === "story_quest") {
-    const completed = job.updates.reduce(
-      (sum, entry) => sum + (Number(entry.questsCompleted) || 0),
-      0,
-    );
-    return job.targetQuests > 0 && completed >= job.targetQuests;
-  }
-
-  if (job.service === "account_care") {
-    const reportedDays = new Set(job.updates.map((entry) => entry.date).filter(Boolean)).size;
-    return job.durationDays > 0 && reportedDays >= job.durationDays;
-  }
-
-  return false;
+  const services = servicesOf(job);
+  const updates = job.updates || [];
+  return services.every((service) => {
+    if (service === "gem_farm") {
+      const earned = updates.reduce((sum, entry) => sum + (Number(entry.gemsEarned) || 0), 0);
+      return Number(job.targetGems) > 0 && earned >= Number(job.targetGems);
+    }
+    if (service === "ore_farm") {
+      const totals = {};
+      for (const entry of updates) for (const log of entry.oreLogs || []) totals[log.oreType] = (totals[log.oreType] || 0) + (Number(log.earned) || 0);
+      return job.oreTypes?.length > 0 && job.oreTypes.every((type) => Number(job.oreTargets?.[type]) > 0 && (totals[type] || 0) >= Number(job.oreTargets[type]));
+    }
+    if (service === "oculus_farm") {
+      const totals = {};
+      for (const entry of updates) for (const log of entry.oculusLogs || []) totals[log.oculusType] = (totals[log.oculusType] || 0) + (Number(log.earned) || 0);
+      return job.oculusTypes?.length > 0 && job.oculusTypes.every((type) => Number(job.oculusTargets?.[type]) > 0 && (totals[type] || 0) >= Number(job.oculusTargets[type]));
+    }
+    if (service === "world_quest" || service === "story_quest") {
+      const count = updates.reduce((sum, entry) => sum + (Number(entry.questsCompleted) || 0), 0);
+      return Number(job.targetQuests) > 0 && count >= Number(job.targetQuests);
+    }
+    if (service === "account_care") {
+      const days = new Set(updates.map((entry) => entry.date).filter(Boolean)).size;
+      return Number(job.durationDays) > 0 && days >= Number(job.durationDays);
+    }
+    return false;
+  });
 }

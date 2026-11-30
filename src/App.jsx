@@ -9,6 +9,11 @@ import { hasJobReachedCompletion } from "./jobCompletion.js";
 
 const OWNER_ID = "366b259b-dd59-43ac-8b40-caade4a46a63";
 const games = { genshin: "Genshin Impact", wuwa: "Wuthering Waves" };
+const serviceOptions = [
+  ["gem_farm", "ฟาร์มเจม"], ["ore_farm", "ฟาร์มแร่"], ["oculus_farm", "ฟาร์มคูลัส"],
+  ["world_quest", "เควสโลก"], ["story_quest", "เควสเทพ / เควสตัวละคร"], ["account_care", "ดูแลไอดี"],
+];
+const servicesOf = (job) => Array.isArray(job.services) && job.services.length ? job.services : [job.service || "gem_farm"];
 const currency = { genshin: "เจม", wuwa: "แอสไตรต์" };
 const ores = [
   ["iron_chunk", "แร่เหล็ก"],
@@ -61,6 +66,7 @@ const fromRow = (row) => ({
   customerConditions: row.farm_job_private?.customer_conditions || row.farm_job_private?.[0]?.customer_conditions || "",
   status: row.status,
   service: row.service || "gem_farm",
+  services: Array.isArray(row.services) && row.services.length ? row.services : [row.service || "gem_farm"],
   durationDays: Number(row.duration_days) || 0,
   targetGems: Number(row.target_gems) || 0,
   targetQuests: Number(row.target_quests) || 0,
@@ -133,7 +139,7 @@ function App() {
     if (!client) return;
     const { data, error } = await client
       .from("farm_jobs")
-      .select("id, game, title, status, service, duration_days, target_gems, target_quests, ore_types, ore_targets, oculus_types, oculus_targets, completed_at, job_date, updated_at, farm_job_private(client, customer_conditions, agreed_amount), farm_job_updates(job_id, sequence, report_date, entry)")
+      .select("id, game, title, status, service, services, duration_days, target_gems, target_quests, ore_types, ore_targets, oculus_types, oculus_targets, completed_at, job_date, updated_at, farm_job_private(client, customer_conditions, agreed_amount), farm_job_updates(job_id, sequence, report_date, entry)")
       .order("updated_at", { ascending: false });
     if (error) {
       notify(`โหลดข้อมูลงานไม่สำเร็จ: ${error.message}`);
@@ -178,6 +184,7 @@ function App() {
         title: job.title,
         status: job.status,
         service: job.service,
+        services: job.services,
         duration_days: job.durationDays,
         target_gems: job.targetGems,
         target_quests: job.targetQuests,
@@ -215,7 +222,7 @@ function App() {
   };
   const openDetail = (job) => {
     setSelected(job);
-    if (job.service === "account_care") {
+    if (servicesOf(job).includes("account_care")) {
       const dates = job.updates
         .map((entry) => entry.date)
         .filter(Boolean)
@@ -779,7 +786,8 @@ function Empty({ title, action }) {
   );
 }
 function JobCard({ job, onDetail, onEdit, onUpdate, readOnly = false }) {
-  const gems = job.service === 'gem_farm' ? job.updates.reduce((sum, item) => sum + (Number(item.gemsEarned) || 0), 0) : 0;
+  const selectedServices = servicesOf(job);
+  const gems = selectedServices.includes('gem_farm') ? job.updates.reduce((sum, item) => sum + (Number(item.gemsEarned) || 0), 0) : 0;
   const oreTotals = job.updates.reduce((totals, entry) => {
     for (const log of entry.oreLogs || []) totals[log.oreType] = (totals[log.oreType] || 0) + (Number(log.earned) || 0);
     return totals;
@@ -790,16 +798,15 @@ function JobCard({ job, onDetail, onEdit, onUpdate, readOnly = false }) {
   }, {});
   const progress = job.targetGems ? Math.min(100, Math.round((gems / job.targetGems) * 100)) : 0;
   const reportDates = [...new Set(job.updates.map((item) => item.date).filter(Boolean))].sort();
-  const detail = job.service === 'gem_farm'
-    ? gems.toLocaleString('th-TH') + ' / ' + job.targetGems.toLocaleString('th-TH') + ' ' + currency[job.game] + ' (' + progress + '%)'
-    : job.service === 'ore_farm'
-      ? `ครบเป้า ${job.oreTypes.filter((type) => Number(job.oreTargets?.[type]) > 0 && (oreTotals[type] || 0) >= Number(job.oreTargets[type])).length}/${job.oreTypes.length} ชนิด · ${reportDates.length} วัน`
-      : job.service === 'oculus_farm'
-        ? `ครบเป้า ${job.oculusTypes.filter((type) => Number(job.oculusTargets?.[type]) > 0 && (oculusTotals[type] || 0) >= Number(job.oculusTargets[type])).length}/${job.oculusTypes.length} ประเภท · ${reportDates.length} วัน`
-      : job.service === 'world_quest' || job.service === 'story_quest'
-        ? `${job.updates.reduce((sum, entry) => sum + (Number(entry.questsCompleted) || 0), 0)} / ${job.targetQuests} เควส`
-      : job.durationDays + ' วัน · บันทึกแล้ว ' + reportDates.length + ' วัน';
-  const description = [!readOnly && job.client, dateText(job.date), detail].filter(Boolean).join(' / ');
+  const details = [];
+  if (selectedServices.includes('gem_farm')) details.push(`${gems.toLocaleString('th-TH')} / ${job.targetGems.toLocaleString('th-TH')} ${currency[job.game]} (${progress}%)`);
+  if (selectedServices.includes('ore_farm')) details.push(`แร่ครบ ${job.oreTypes.filter((type) => Number(job.oreTargets?.[type]) > 0 && (oreTotals[type] || 0) >= Number(job.oreTargets[type])).length}/${job.oreTypes.length}`);
+  if (selectedServices.includes('oculus_farm')) details.push(`คูลัสครบ ${job.oculusTypes.filter((type) => Number(job.oculusTargets?.[type]) > 0 && (oculusTotals[type] || 0) >= Number(job.oculusTargets[type])).length}/${job.oculusTypes.length}`);
+  if (selectedServices.some((service) => ['world_quest', 'story_quest'].includes(service))) details.push(`${job.updates.reduce((sum, entry) => sum + (Number(entry.questsCompleted) || 0), 0)} / ${job.targetQuests} เควส`);
+  if (selectedServices.includes('account_care')) details.push(`${job.durationDays} วัน · บันทึกแล้ว ${reportDates.length} วัน`);
+  const detail = details.join(' · ');
+  const categoryNames = selectedServices.map((service) => serviceOptions.find(([value]) => value === service)?.[1]).filter(Boolean).join(', ');
+  const description = [!readOnly && job.client, categoryNames, dateText(job.date), detail].filter(Boolean).join(' / ');
   return (
     <div id={'job-' + job.id} className='overflow-hidden rounded-xl border border-[#292c2f] bg-[#141618] transition hover:border-[#4a4e42]' onClick={(event) => {
       if (event.target.closest('a')) { event.preventDefault(); onDetail(); }
@@ -815,7 +822,7 @@ function JobCard({ job, onDetail, onEdit, onUpdate, readOnly = false }) {
         href={'#job-' + job.id}
         className='!max-w-none !rounded-none !border-0 !shadow-none'
       />
-      {job.service === 'gem_farm' && (
+      {selectedServices.includes('gem_farm') && (
         <div className='flex items-center gap-2 px-4 pt-1'>
           <div className='h-1 flex-1 rounded-full bg-[#2c3032]'><div className='h-full rounded-full bg-[#a9b08d]' style={{ width: progress + '%' }} /></div>
           <span className='text-[10px] tabular-nums text-[#a1a5a6]'>{progress}%</span>
@@ -876,6 +883,7 @@ function JobModal({ job, editing, close, save, busy }) {
     title: job?.title || "",
     game: job?.game || "genshin",
     service: job?.service || "gem_farm",
+    services: servicesOf(job || { service: "gem_farm" }),
     client: job?.client || "",
     customerConditions: job?.customerConditions || "",
     agreedAmount: job?.agreedAmount ?? "",
@@ -908,7 +916,8 @@ function JobModal({ job, editing, close, save, busy }) {
         className="grid gap-4"
         onSubmit={(e) => {
           e.preventDefault();
-          if (form.service === "ore_farm") {
+          if (!form.services.length) { setFormError("เลือกหมวดงานอย่างน้อยหนึ่งหมวด"); return; }
+          if (form.services.includes("ore_farm")) {
             if (!form.oreTypes.length) {
               setFormError("เลือกแร่ที่รับฟาร์มอย่างน้อย 1 ชนิด");
               return;
@@ -921,7 +930,7 @@ function JobModal({ job, editing, close, save, busy }) {
               return;
             }
           }
-          if (form.service === "oculus_farm") {
+          if (form.services.includes("oculus_farm")) {
             if (!form.oculusTypes.length) {
               setFormError("เลือกคูลัสที่รับฟาร์มอย่างน้อย 1 ประเภท");
               return;
@@ -934,26 +943,27 @@ function JobModal({ job, editing, close, save, busy }) {
               return;
             }
           }
-          if (["world_quest", "story_quest"].includes(form.service) && (!Number.isInteger(Number(form.targetQuests)) || Number(form.targetQuests) < 1)) {
+          if (form.services.some((service) => ["world_quest", "story_quest"].includes(service)) && (!Number.isInteger(Number(form.targetQuests)) || Number(form.targetQuests) < 1)) {
             setFormError("ระบุจำนวนเควสเป้าหมายอย่างน้อย 1 เควส");
             return;
           }
           save({
             ...form,
+            service: form.services[0],
             customerConditions: form.customerConditions.trim(),
             targetGems:
-              form.service === "gem_farm" ? Number(form.targetGems) : 0,
-            targetQuests: ["world_quest", "story_quest"].includes(form.service) ? Number(form.targetQuests) : 0,
-            oreTypes: form.service === "ore_farm" ? form.oreTypes : [],
-            oreTargets: form.service === "ore_farm"
+              form.services.includes("gem_farm") ? Number(form.targetGems) : 0,
+            targetQuests: form.services.some((service) => ["world_quest", "story_quest"].includes(service)) ? Number(form.targetQuests) : 0,
+            oreTypes: form.services.includes("ore_farm") ? form.oreTypes : [],
+            oreTargets: form.services.includes("ore_farm")
               ? Object.fromEntries(form.oreTypes.map((oreType) => [oreType, Number(form.oreTargets[oreType])]))
               : {},
-            oculusTypes: form.service === "oculus_farm" ? form.oculusTypes : [],
-            oculusTargets: form.service === "oculus_farm"
+            oculusTypes: form.services.includes("oculus_farm") ? form.oculusTypes : [],
+            oculusTargets: form.services.includes("oculus_farm")
               ? Object.fromEntries(form.oculusTypes.map((type) => [type, Number(form.oculusTargets[type])]))
               : {},
             durationDays:
-              form.service === "account_care" ? Number(form.durationDays) : 0,
+              form.services.includes("account_care") ? Number(form.durationDays) : 0,
             agreedAmount: Number(form.agreedAmount),
           });
         }}
@@ -976,45 +986,39 @@ function JobModal({ job, editing, close, save, busy }) {
               className={field}
               value={form.game}
               onChange={(e) => {
-                set("game", e.target.value);
-                if (e.target.value !== "genshin" && ["ore_farm", "world_quest", "story_quest", "oculus_farm"].includes(form.service)) {
-                  set("service", "gem_farm");
-                  set("oreTypes", []);
-                  set("oreTargets", {});
-                  set("oculusTypes", []);
-                  set("oculusTargets", {});
-                }
+                const game = e.target.value;
+                setForm((prev) => {
+                  const services = game === "genshin" ? prev.services : prev.services.filter((service) => !["ore_farm", "world_quest", "story_quest", "oculus_farm"].includes(service));
+                  return { ...prev, game, services: services.length ? services : ["gem_farm"], service: services[0] || "gem_farm" };
+                });
               }}
             >
               <option value="genshin">Genshin Impact</option>
               <option value="wuwa">Wuthering Waves</option>
             </select>
           </label>
-          <label className="text-sm text-[#adb0b0]">
-            ประเภทงาน
-            <select
-              className={field}
-              value={form.service}
-              onChange={(e) => {
-                setFormError("");
-                set("service", e.target.value);
-              }}
-            >
-              <option value="gem_farm">ฟาร์มเจม</option>
-              {form.game === "genshin" && <>
-                <option value="ore_farm">ฟาร์มแร่</option>
-                <option value="oculus_farm">ฟาร์มคูลัส</option>
-                <option value="world_quest">เควสโลก</option>
-                <option value="story_quest">เควสเทพ / เควสตัวละคร</option>
-              </>}
-              <option value="account_care">ดูแลไอดี</option>
-            </select>
-          </label>
+          <fieldset className="col-span-2 text-sm text-[#adb0b0]">
+            <legend>หมวดงาน (เลือกได้หลายหมวด)</legend>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              {serviceOptions.filter(([service]) => form.game === "genshin" || ["gem_farm", "account_care"].includes(service)).map(([service, label]) => (
+                <label key={service} className="flex items-center gap-2 rounded-lg border border-[#34383a] px-3 py-2 text-[#deded9]">
+                  <input type="checkbox" checked={form.services.includes(service)} onChange={(e) => {
+                    setFormError("");
+                    setForm((prev) => {
+                      const services = e.target.checked ? [...prev.services, service] : prev.services.filter((item) => item !== service);
+                      return { ...prev, services, service: services[0] || "" };
+                    });
+                  }} className="accent-[#a9b08d]" />
+                  {label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           {input("ลูกค้า", "client", {
             maxLength: 60,
-            required: form.service === "account_care",
+            required: form.services.includes("account_care"),
             placeholder: "ชื่อลูกค้า",
           })}
           <label className="block text-sm text-[#adb0b0]">
@@ -1048,118 +1052,12 @@ function JobModal({ job, editing, close, save, busy }) {
           />
           <small className="text-xs text-[#929697]">ไม่เกิน 1,000 ตัวอักษร</small>
         </label>
-        {form.service === "gem_farm"
-          ? input("เป้าหมายเจม / แอสไตรต์", "targetGems", {
-              type: "number",
-              min: 1,
-              step: 1,
-              required: true,
-            })
-          : ["world_quest", "story_quest"].includes(form.service)
-            ? <>
-                {input("จำนวนเควสทั้งหมดตามที่ตกลง", "targetQuests", {
-                  type: "number",
-                  min: 1,
-                  step: 1,
-                  required: true,
-                  placeholder: "เช่น 12",
-                })}
-                {formError && <p role="alert" className="text-xs text-[#dfa197]">{formError}</p>}
-              </>
-          : form.service === "ore_farm" ? (
-            <fieldset className="grid gap-2">
-              <legend className="text-sm text-[#adb0b0]">แร่ที่ลูกค้าจ้างให้ฟาร์ม</legend>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {ores.map(([value, label]) => (
-                  <div key={value} className="grid grid-cols-[1fr_7rem] items-center gap-3">
-                    <label className="flex items-center gap-2 text-sm text-[#deded9]">
-                      <input
-                        type="checkbox"
-                        checked={form.oreTypes.includes(value)}
-                        onChange={(e) => {
-                          setFormError("");
-                          set("oreTypes", e.target.checked
-                            ? [...form.oreTypes, value]
-                            : form.oreTypes.filter((item) => item !== value));
-                          if (!e.target.checked) {
-                            const nextTargets = { ...form.oreTargets };
-                            delete nextTargets[value];
-                            set("oreTargets", nextTargets);
-                          }
-                        }}
-                        className="accent-[#a9b08d]"
-                      />
-                      {label}
-                    </label>
-                    {form.oreTypes.includes(value) && (
-                      <label className="text-xs text-[#a1a5a6]">
-                        เป้าหมาย
-                        <input
-                          className={field}
-                          type="number"
-                          min="1"
-                          step="1"
-                          required
-                          value={form.oreTargets[value] ?? ""}
-                          onChange={(e) => set("oreTargets", { ...form.oreTargets, [value]: e.target.value })}
-                        />
-                      </label>
-                    )}
-                  </div>
-                ))}
-              </div>
-              {formError && <p role="alert" className="text-xs text-[#dfa197]">{formError}</p>}
-            </fieldset>
-          ) : form.service === "oculus_farm" ? (
-            <fieldset className="grid gap-2">
-              <legend className="text-sm text-[#adb0b0]">คูลัสที่ลูกค้าจ้างให้เก็บ</legend>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {oculi.map(([value, label]) => (
-                  <div key={value} className="grid grid-cols-[1fr_7rem] items-center gap-3">
-                    <label className="flex items-center gap-2 text-sm text-[#deded9]">
-                      <input
-                        type="checkbox"
-                        checked={form.oculusTypes.includes(value)}
-                        onChange={(e) => {
-                          setFormError("");
-                          set("oculusTypes", e.target.checked
-                            ? [...form.oculusTypes, value]
-                            : form.oculusTypes.filter((type) => type !== value));
-                          if (!e.target.checked) {
-                            const nextTargets = { ...form.oculusTargets };
-                            delete nextTargets[value];
-                            set("oculusTargets", nextTargets);
-                          }
-                        }}
-                        className="accent-[#a9b08d]"
-                      />
-                      {label}
-                    </label>
-                    {form.oculusTypes.includes(value) && (
-                      <label className="text-xs text-[#a1a5a6]">
-                        เป้าหมาย
-                        <input
-                          className={field}
-                          type="number"
-                          min="1"
-                          step="1"
-                          required
-                          value={form.oculusTargets[value] ?? ""}
-                          onChange={(e) => set("oculusTargets", { ...form.oculusTargets, [value]: e.target.value })}
-                        />
-                      </label>
-                    )}
-                  </div>
-                ))}
-              </div>
-              {formError && <p role="alert" className="text-xs text-[#dfa197]">{formError}</p>}
-            </fieldset>
-          ) : input("ระยะเวลางาน (วัน)", "durationDays", {
-              type: "number",
-              min: 1,
-              step: 1,
-              required: true,
-            })}
+        {form.services.includes("gem_farm") && input("เป้าหมายเจม / แอสไตรต์", "targetGems", { type: "number", min: 1, step: 1, required: true })}
+        {form.services.some((service) => ["world_quest", "story_quest"].includes(service)) && input("จำนวนเควสทั้งหมดตามที่ตกลง", "targetQuests", { type: "number", min: 1, step: 1, required: true, placeholder: "เช่น 12" })}
+        {form.services.includes("ore_farm") && <fieldset className="grid gap-2"><legend className="text-sm text-[#adb0b0]">แร่และจำนวนเป้าหมาย</legend>{ores.map(([type, label]) => <label key={type} className="grid grid-cols-[1fr_7rem] items-center gap-3 text-sm"><span className="flex items-center gap-2"><input type="checkbox" checked={form.oreTypes.includes(type)} onChange={(e) => set("oreTypes", e.target.checked ? [...form.oreTypes, type] : form.oreTypes.filter((item) => item !== type))} className="accent-[#a9b08d]" />{label}</span>{form.oreTypes.includes(type) && <input className={field} type="number" min="1" required value={form.oreTargets[type] ?? ""} onChange={(e) => set("oreTargets", { ...form.oreTargets, [type]: e.target.value })} />}</label>)}</fieldset>}
+        {form.services.includes("oculus_farm") && <fieldset className="grid gap-2"><legend className="text-sm text-[#adb0b0]">คูลัสและจำนวนเป้าหมาย</legend>{oculi.map(([type, label]) => <label key={type} className="grid grid-cols-[1fr_7rem] items-center gap-3 text-sm"><span className="flex items-center gap-2"><input type="checkbox" checked={form.oculusTypes.includes(type)} onChange={(e) => set("oculusTypes", e.target.checked ? [...form.oculusTypes, type] : form.oculusTypes.filter((item) => item !== type))} className="accent-[#a9b08d]" />{label}</span>{form.oculusTypes.includes(type) && <input className={field} type="number" min="1" required value={form.oculusTargets[type] ?? ""} onChange={(e) => set("oculusTargets", { ...form.oculusTargets, [type]: e.target.value })} />}</label>)}</fieldset>}
+        {form.services.includes("account_care") && input("ระยะเวลางาน (วัน)", "durationDays", { type: "number", min: 1, step: 1, required: true })}
+        {formError && <p role="alert" className="text-xs text-[#dfa197]">{formError}</p>}
         <div className="grid grid-cols-2 gap-3">
           <label className="text-sm text-[#adb0b0]">
             สถานะ
@@ -1203,10 +1101,11 @@ function UpdateModal({ job, close, save, busy }) {
   });
   const [checks, setChecks] = useState({});
   const set = (key, value) => setValues((prev) => ({ ...prev, [key]: value }));
-  const gem = job.service === "gem_farm";
-  const oreFarm = job.service === "ore_farm";
-  const oculusFarm = job.service === "oculus_farm";
-  const questFarm = job.service === "world_quest" || job.service === "story_quest";
+  const selectedServices = servicesOf(job);
+  const gem = selectedServices.includes("gem_farm");
+  const oreFarm = selectedServices.includes("ore_farm");
+  const oculusFarm = selectedServices.includes("oculus_farm");
+  const questFarm = selectedServices.some((service) => ["world_quest", "story_quest"].includes(service));
   const oreValues = Object.fromEntries(job.oreTypes.map((type) => {
     const previous = [...job.updates].reverse().find((entry) => entry.oreLogs?.some((log) => log.oreType === type));
     return [type, { start: previous?.oreLogs?.find((log) => log.oreType === type)?.end ?? 0, end: "" }];
@@ -1219,7 +1118,7 @@ function UpdateModal({ job, close, save, busy }) {
   const [oculusCounts, setOculusCounts] = useState(oculusValues);
   return (
     <Modal
-      title={gem ? "บันทึกยอดฟาร์มรายวัน" : oreFarm ? "บันทึกจำนวนแร่รายวัน" : oculusFarm ? "บันทึกจำนวนคูลัสรายวัน" : questFarm ? "บันทึกจำนวนเควสรายวัน" : "เช็กลิสต์ดูแลไอดีรายวัน"}
+      title={selectedServices.length > 1 ? "บันทึกความคืบหน้ารายวัน" : gem ? "บันทึกยอดฟาร์มรายวัน" : oreFarm ? "บันทึกจำนวนแร่รายวัน" : oculusFarm ? "บันทึกจำนวนคูลัสรายวัน" : questFarm ? "บันทึกจำนวนเควสรายวัน" : "เช็กลิสต์ดูแลไอดีรายวัน"}
       close={close}
     >
       <form
@@ -1228,140 +1127,30 @@ function UpdateModal({ job, close, save, busy }) {
           e.preventDefault();
           const entry = { date: values.date, note: values.note.trim() };
           if (gem) {
-            const start = Number(values.currencyStart),
-              end = Number(values.currencyEnd),
-              rollsStart = Number(values.rollsStart),
-              rollsEnd = Number(values.rollsEnd);
-            if (
-              [start, end, rollsStart, rollsEnd].some(
-                (value) => !Number.isInteger(value) || value < 0,
-              )
-            )
-              return;
-            Object.assign(entry, {
-              currencyStart: start,
-              currencyEnd: end,
-              rollsStart,
-              rollsEnd,
-              gemsEarned: end - start + (rollsEnd - rollsStart) * 160,
-              rollsEarned: rollsEnd - rollsStart,
-            });
-          } else if (oreFarm) {
-            const oreLogs = job.oreTypes.map((oreType) => {
-              const start = Number(oreCounts[oreType]?.start);
-              const end = Number(oreCounts[oreType]?.end);
-              return { oreType, start, end, earned: end - start };
-            });
+            const start = Number(values.currencyStart), end = Number(values.currencyEnd), rollsStart = Number(values.rollsStart), rollsEnd = Number(values.rollsEnd);
+            if ([start, end, rollsStart, rollsEnd].some((value) => !Number.isInteger(value) || value < 0)) return;
+            Object.assign(entry, { currencyStart: start, currencyEnd: end, rollsStart, rollsEnd, gemsEarned: end - start + (rollsEnd - rollsStart) * 160, rollsEarned: rollsEnd - rollsStart });
+          }
+          if (oreFarm) {
+            const oreLogs = job.oreTypes.map((oreType) => { const start = Number(oreCounts[oreType]?.start), end = Number(oreCounts[oreType]?.end); return { oreType, start, end, earned: end - start }; });
             if (oreLogs.some(({ start, end }) => !Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < start)) return;
             entry.oreLogs = oreLogs;
-          } else if (oculusFarm) {
-            const oculusLogs = job.oculusTypes.map((oculusType) => {
-              const start = Number(oculusCounts[oculusType]?.start);
-              const end = Number(oculusCounts[oculusType]?.end);
-              return { oculusType, start, end, earned: end - start };
-            });
+          }
+          if (oculusFarm) {
+            const oculusLogs = job.oculusTypes.map((oculusType) => { const start = Number(oculusCounts[oculusType]?.start), end = Number(oculusCounts[oculusType]?.end); return { oculusType, start, end, earned: end - start }; });
             if (oculusLogs.some(({ start, end }) => !Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < start)) return;
             entry.oculusLogs = oculusLogs;
-          } else if (questFarm) {
-            const count = Number(values.questsCompleted);
-            if (!Number.isInteger(count) || count < 1) return;
-            entry.questsCompleted = count;
-          } else
-            entry.checklist = tasksFor(job.game).map((label, i) => ({
-              label,
-              done: Boolean(checks[i]),
-            }));
+          }
+          if (questFarm) { const count = Number(values.questsCompleted); if (!Number.isInteger(count) || count < 1) return; entry.questsCompleted = count; }
+          if (selectedServices.includes("account_care")) entry.checklist = tasksFor(job.game).map((label, i) => ({ label, done: Boolean(checks[i]) }));
           save(entry);
         }}
       >
-        {gem ? (
-          <div className="grid grid-cols-2 gap-3">
-            {[
-              ["currencyStart", `${currency[job.game]} เริ่มต้น`],
-              ["rollsStart", "โรลเริ่มต้น"],
-              ["currencyEnd", `${currency[job.game]} สิ้นวัน`],
-              ["rollsEnd", "โรลสิ้นวัน"],
-            ].map(([key, label]) => (
-              <label key={key} className="text-sm text-[#adb0b0]">
-                {label}
-                <input
-                  className={field}
-                  type="number"
-                  min="0"
-                  step="1"
-                  required
-                  value={values[key]}
-                  onChange={(e) => set(key, e.target.value)}
-                />
-              </label>
-            ))}
-          </div>
-        ) : oreFarm ? (
-          <div className="grid gap-3">
-            {job.oreTypes.map((oreType) => {
-              const label = ores.find(([value]) => value === oreType)?.[1] || oreType;
-              return (
-                <fieldset key={oreType} className="grid grid-cols-2 gap-3 rounded-lg border border-[#2c3032] p-3">
-                  <legend className="px-1 text-sm text-[#deded9]">{label}</legend>
-                  {[["start", "เริ่มต้น"], ["end", "สิ้นวัน"]].map(([key, text]) => (
-                    <label key={key} className="text-sm text-[#adb0b0]">
-                      {text}
-                      <input className={field} type="number" min={key === "end" ? oreCounts[oreType].start : 0} step="1" required value={oreCounts[oreType][key]} onChange={(e) => setOreCounts((prev) => ({ ...prev, [oreType]: { ...prev[oreType], [key]: e.target.value } }))} />
-                    </label>
-                  ))}
-                </fieldset>
-              );
-            })}
-          </div>
-        ) : oculusFarm ? (
-          <div className="grid gap-3">
-            {job.oculusTypes.map((type) => {
-              const label = oculi.find(([value]) => value === type)?.[1] || type;
-              return (
-                <fieldset key={type} className="grid grid-cols-2 gap-3 rounded-lg border border-[#2c3032] p-3">
-                  <legend className="px-1 text-sm text-[#deded9]">{label}</legend>
-                  {[["start", "เริ่มต้น"], ["end", "สิ้นวัน"]].map(([key, text]) => (
-                    <label key={key} className="text-sm text-[#adb0b0]">
-                      {text}
-                      <input className={field} type="number" min={key === "end" ? oculusCounts[type].start : 0} step="1" required value={oculusCounts[type][key]} onChange={(e) => setOculusCounts((prev) => ({ ...prev, [type]: { ...prev[type], [key]: e.target.value } }))} />
-                    </label>
-                  ))}
-                </fieldset>
-              );
-            })}
-          </div>
-        ) : questFarm ? (
-          <label className="text-sm text-[#adb0b0]">
-            จำนวนเควสที่ทำวันนี้ (เป้าหมาย {job.targetQuests} เควส)
-            <input className={field} type="number" min="1" step="1" required value={values.questsCompleted} onChange={(e) => set("questsCompleted", e.target.value)} />
-          </label>
-        ) : (
-          <div className="rounded-xl border border-[#2c3032] bg-[#181a1c] p-4">
-            <p className="mb-3 text-sm text-[#adb0b0]">
-              เช็กลิสต์วันนี้{" "}
-              <span className="float-right">
-                {Object.values(checks).filter(Boolean).length}/
-                {tasksFor(job.game).length}
-              </span>
-            </p>
-            {tasksFor(job.game).map((task, i) => (
-              <label
-                key={task}
-                className="flex items-center gap-3 border-t border-[#292c2f] py-2.5 text-sm text-[#deded9]"
-              >
-                <input
-                  type="checkbox"
-                  checked={Boolean(checks[i])}
-                  onChange={(e) =>
-                    setChecks((prev) => ({ ...prev, [i]: e.target.checked }))
-                  }
-                  className="accent-[#a9b08d]"
-                />
-                {task}
-              </label>
-            ))}
-          </div>
-        )}
+        {gem && <div className="grid grid-cols-2 gap-3">{[["currencyStart", `${currency[job.game]} เริ่มต้น`], ["rollsStart", "โรลเริ่มต้น"], ["currencyEnd", `${currency[job.game]} สิ้นวัน`], ["rollsEnd", "โรลสิ้นวัน"]].map(([key, label]) => <label key={key} className="text-sm text-[#adb0b0]">{label}<input className={field} type="number" min="0" step="1" required value={values[key]} onChange={(e) => set(key, e.target.value)} /></label>)}</div>}
+        {oreFarm && <div className="grid gap-3">{job.oreTypes.map((type) => <fieldset key={type} className="grid grid-cols-2 gap-3 rounded-lg border border-[#2c3032] p-3"><legend className="px-1 text-sm">{ores.find(([value]) => value === type)?.[1] || type}</legend>{[["start", "Start"], ["end", "End"]].map(([key, label]) => <label key={key} className="text-sm">{label}<input className={field} type="number" min={key === "end" ? oreCounts[type].start : 0} required value={oreCounts[type][key]} onChange={(e) => setOreCounts((prev) => ({ ...prev, [type]: { ...prev[type], [key]: e.target.value } }))} /></label>)}</fieldset>)}</div>}
+        {oculusFarm && <div className="grid gap-3">{job.oculusTypes.map((type) => <fieldset key={type} className="grid grid-cols-2 gap-3 rounded-lg border border-[#2c3032] p-3"><legend className="px-1 text-sm">{oculi.find(([value]) => value === type)?.[1] || type}</legend>{[["start", "Start"], ["end", "End"]].map(([key, label]) => <label key={key} className="text-sm">{label}<input className={field} type="number" min={key === "end" ? oculusCounts[type].start : 0} required value={oculusCounts[type][key]} onChange={(e) => setOculusCounts((prev) => ({ ...prev, [type]: { ...prev[type], [key]: e.target.value } }))} /></label>)}</fieldset>)}</div>}
+        {questFarm && <label className="text-sm text-[#adb0b0]">จำนวนเควสที่ทำวันนี้ (เป้าหมาย {job.targetQuests} เควส)<input className={field} type="number" min="1" step="1" required value={values.questsCompleted} onChange={(e) => set("questsCompleted", e.target.value)} /></label>}
+        {selectedServices.includes("account_care") && <div className="rounded-xl border border-[#2c3032] bg-[#181a1c] p-4"><p className="mb-3 text-sm text-[#adb0b0]">เช็กลิสต์วันนี้</p>{tasksFor(job.game).map((task, i) => <label key={task} className="flex items-center gap-3 border-t border-[#292c2f] py-2.5 text-sm"><input type="checkbox" checked={Boolean(checks[i])} onChange={(e) => setChecks((prev) => ({ ...prev, [i]: e.target.checked }))} className="accent-[#a9b08d]" />{task}</label>)}</div>}
         <label className="text-sm text-[#adb0b0]">
           รายละเอียดเพิ่มเติม
           <input
@@ -1410,10 +1199,11 @@ function DetailModal({
   careDate,
   setCareDate,
 }) {
-  const gem = job.service === "gem_farm";
-  const oreFarm = job.service === "ore_farm";
-  const oculusFarm = job.service === "oculus_farm";
-  const questFarm = job.service === "world_quest" || job.service === "story_quest";
+  const selectedServices = servicesOf(job);
+  const gem = selectedServices.includes("gem_farm");
+  const oreFarm = selectedServices.includes("ore_farm");
+  const oculusFarm = selectedServices.includes("oculus_farm");
+  const questFarm = selectedServices.some((service) => ["world_quest", "story_quest"].includes(service));
   const reportedDays = new Set(job.updates.map((entry) => entry.date).filter(Boolean)).size;
   const gems = job.updates.reduce(
     (sum, entry) => sum + (Number(entry.gemsEarned) || 0),
@@ -1448,6 +1238,12 @@ function DetailModal({
     );
   };
   const selectedEntries = entries[careDate] || [];
+  const progressDetails = [];
+  if (gem) progressDetails.push(`ฟาร์มแล้ว ${gems.toLocaleString("th-TH")} / ${job.targetGems.toLocaleString("th-TH")} ${currency[job.game]}`);
+  if (oreFarm) progressDetails.push(`แร่ครบ ${job.oreTypes.filter((type) => Number(job.oreTargets?.[type]) > 0 && (oreTotals[type] || 0) >= Number(job.oreTargets[type])).length}/${job.oreTypes.length} ชนิด`);
+  if (oculusFarm) progressDetails.push(`คูลัสครบ ${job.oculusTypes.filter((type) => Number(job.oculusTargets?.[type]) > 0 && (oculusTotals[type] || 0) >= Number(job.oculusTargets[type])).length}/${job.oculusTypes.length} ประเภท`);
+  if (questFarm) progressDetails.push(`ทำเควสแล้ว ${completedQuests.toLocaleString("th-TH")} / ${job.targetQuests.toLocaleString("th-TH")}`);
+  if (selectedServices.includes("account_care")) progressDetails.push(`ดูแลแล้ว ${reportedDays} / ${job.durationDays} วัน`);
   return (
     <Modal title={job.title} close={close} wide>
       <p className="-mt-3 mb-4 text-sm text-[#a1a5a6]">
@@ -1476,17 +1272,12 @@ function DetailModal({
       </section>
       )}
       <p className="mt-1 text-sm text-[#a1a5a6]">
-        {gem
-          ? `ฟาร์มแล้ว ${gems.toLocaleString("th-TH")} / ${job.targetGems.toLocaleString("th-TH")} ${currency[job.game]}`
-          : oreFarm ? `ครบเป้า ${job.oreTypes.filter((type) => Number(job.oreTargets?.[type]) > 0 && (oreTotals[type] || 0) >= Number(job.oreTargets[type])).length}/${job.oreTypes.length} ชนิด · บันทึกแล้ว ${reportedDays} วัน`
-            : oculusFarm ? `ครบเป้า ${job.oculusTypes.filter((type) => Number(job.oculusTargets?.[type]) > 0 && (oculusTotals[type] || 0) >= Number(job.oculusTargets[type])).length}/${job.oculusTypes.length} ประเภท · บันทึกแล้ว ${reportedDays} วัน`
-            : questFarm ? `ทำแล้ว ${completedQuests.toLocaleString("th-TH")} / ${job.targetQuests.toLocaleString("th-TH")} เควส`
-            : `บันทึกดูแลแล้ว ${reportedDays} วัน · ระยะเวลางาน ${job.durationDays} วัน`}
+        {progressDetails.join(" · ")}
       </p>
       <h3 className="mb-3 mt-5 font-semibold">
-        {gem ? "ประวัติยอดฟาร์มรายวัน" : oreFarm ? "ประวัติฟาร์มแร่รายวัน" : oculusFarm ? "ประวัติเก็บคูลัสรายวัน" : questFarm ? "ประวัติการทำเควส" : "ปฏิทินเช็กลิสต์รายวัน"}
+        {selectedServices.length > 1 ? "ประวัติความคืบหน้ารายวัน" : gem ? "ประวัติยอดฟาร์มรายวัน" : oreFarm ? "ประวัติฟาร์มแร่รายวัน" : oculusFarm ? "ประวัติเก็บคูลัสรายวัน" : questFarm ? "ประวัติการทำเควส" : "ปฏิทินเช็กลิสต์รายวัน"}
       </h3>
-      {gem ? (
+      {gem && (!selectedServices.includes("account_care") || selectedServices.length === 1) ? (
         <div className="max-h-64 space-y-2 overflow-auto">
           {[...job.updates]
             .sort((a, b) => b.date.localeCompare(a.date))
@@ -1511,7 +1302,7 @@ function DetailModal({
             <p className="text-sm text-[#a1a5a6]">ยังไม่มีรายการบันทึก</p>
           )}
         </div>
-      ) : oreFarm ? (
+      ) : oreFarm && (!selectedServices.includes("account_care") || selectedServices.length === 1) ? (
         <div className="grid gap-3">
           <ul className="grid gap-1 rounded-lg border border-[#2c3032] p-3 text-xs text-[#a1a5a6] sm:grid-cols-2">
             {job.oreTypes.map((type) => (
@@ -1535,7 +1326,7 @@ function DetailModal({
           {!job.updates.length && <p className="text-sm text-[#a1a5a6]">ยังไม่มีรายการบันทึก</p>}
           </div>
         </div>
-      ) : oculusFarm ? (
+      ) : oculusFarm && (!selectedServices.includes("account_care") || selectedServices.length === 1) ? (
         <div className="grid gap-3">
           <ul className="grid gap-1 rounded-lg border border-[#2c3032] p-3 text-xs text-[#a1a5a6] sm:grid-cols-2">
             {job.oculusTypes.map((type) => (
@@ -1559,7 +1350,7 @@ function DetailModal({
             {!job.updates.length && <p className="text-sm text-[#a1a5a6]">ยังไม่มีรายการบันทึก</p>}
           </div>
         </div>
-      ) : questFarm ? (
+      ) : questFarm && (!selectedServices.includes("account_care") || selectedServices.length === 1) ? (
         <div className="max-h-64 space-y-2 overflow-auto">
           {[...job.updates].sort((a, b) => b.date.localeCompare(a.date)).map((entry, i) => (
             <div key={`${entry.date}-${i}`} className="rounded-lg border border-[#2c3032] p-3 text-sm">
@@ -1656,6 +1447,16 @@ function DetailModal({
           </div>
         </>
       )}
+      {selectedServices.length > 1 && <section className="mt-4 max-h-64 space-y-2 overflow-auto" aria-label="ประวัติรวมทุกหมวด">
+        {[...job.updates].sort((a, b) => b.date.localeCompare(a.date)).map((entry, index) => <article key={`${entry.date}-${index}`} className="rounded-lg border border-[#2c3032] p-3 text-sm">
+          <strong>{dateText(entry.date)}</strong>
+          {gem && entry.gemsEarned != null && <p className="mt-1 text-xs text-[#a1a5a6]">เจม +{Number(entry.gemsEarned).toLocaleString("th-TH")}</p>}
+          {(entry.oreLogs || []).length > 0 && <p className="mt-1 text-xs text-[#a1a5a6]">{entry.oreLogs.map((log) => `${ores.find(([type]) => type === log.oreType)?.[1] || log.oreType} +${log.earned}`).join(" · ")}</p>}
+          {(entry.oculusLogs || []).length > 0 && <p className="mt-1 text-xs text-[#a1a5a6]">{entry.oculusLogs.map((log) => `${oculi.find(([type]) => type === log.oculusType)?.[1] || log.oculusType} +${log.earned}`).join(" · ")}</p>}
+          {entry.questsCompleted != null && <p className="mt-1 text-xs text-[#a1a5a6]">เควส +{entry.questsCompleted}</p>}
+          {entry.checklist?.length > 0 && <p className="mt-1 text-xs text-[#a1a5a6]">เช็กลิสต์ {entry.checklist.filter((item) => item.done).length}/{entry.checklist.length}</p>}
+        </article>)}
+      </section>}
       {!readOnly && <div className="mt-5 flex flex-wrap justify-end gap-2">
         <button
           className="rounded-lg border border-[#57352f] bg-[#251918] px-3 py-2 text-sm text-[#dfa197]"
@@ -1670,7 +1471,7 @@ function DetailModal({
           className="rounded-lg bg-[#a9b08d] px-3 py-2 text-sm font-semibold text-[#11130e]"
           onClick={onUpdate}
         >
-          {gem ? "บันทึกยอดวันนี้" : oreFarm ? "บันทึกจำนวนแร่วันนี้" : oculusFarm ? "บันทึกจำนวนคูลัสวันนี้" : questFarm ? "บันทึกจำนวนเควสวันนี้" : "เช็กลิสต์วันนี้"}
+          {selectedServices.length > 1 ? "บันทึกวันนี้" : gem ? "บันทึกยอดวันนี้" : oreFarm ? "บันทึกจำนวนแร่วันนี้" : oculusFarm ? "บันทึกจำนวนคูลัสวันนี้" : questFarm ? "บันทึกจำนวนเควสวันนี้" : "เช็กลิสต์วันนี้"}
         </button>
       </div>}
     </Modal>
