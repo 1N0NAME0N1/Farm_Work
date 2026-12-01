@@ -34,15 +34,25 @@ const oculi = [
   ["cryoculus", "ไครโอคูลัส"],
   ["lunoculus", "ลูโนคูลัส"],
 ];
-const tasksFor = (game) => [
-  "ไทต์รายวัน",
-  "ไดอารี่",
-  "ใช้พลังงาน",
-  "BP",
-  "กิจกรรมจำกัดเวลา",
-  "ลงหอรายอาทิตย์",
-  ...(game === "wuwa" ? ["ฟาร์มแอคโค่รายวัน"] : []),
-];
+const tasksFor = (game) => game === "genshin"
+  ? [
+      "เคลียร์เรซิ่น (บรีฟ)",
+      "ประจำวัน / ส่งสำรวจ",
+      "รับเหรียญ / ความสัมพันธ์ / ปลูกผักในกาน้ำชา",
+      "BP รายวัน / รายสัปดาห์",
+      { label: "บอสรายสัปดาห์ (สูงสุด 3 ตัว)", groups: ["บอสตัวที่ 1", "บอสตัวที่ 2", "บอสตัวที่ 3"] },
+      "ชื่อเสียงเมือง (1 เมือง / สัปดาห์)",
+      "กิจกรรม",
+      "Abyss / โรงละคร / แดนเดือด (เท่าที่ไหว)",
+      { label: "ปั้นตัวละคร 3 ตัว", groups: ["ตัวละครที่ 1", "ตัวละครที่ 2", "ตัวละครที่ 3"], subtasks: ["เลเวลตัว", "อาวุธ", "พรสวรรค์"] },
+    ]
+  : ["ไทต์รายวัน", "ไดอารี่", "ใช้พลังงาน", "BP", "กิจกรรมจำกัดเวลา", "ลงหอรายอาทิตย์", "ฟาร์มแอคโค่รายวัน"];
+const checklistProgress = (items = []) => {
+  const leaves = items.flatMap((item) => item.groups?.length
+    ? item.groups.flatMap((group) => group.subtasks?.length ? group.subtasks : [group])
+    : [item]);
+  return { done: leaves.filter((item) => item.done).length, total: leaves.length };
+};
 const today = () => new Date().toLocaleDateString("en-CA");
 const money = (n) =>
   new Intl.NumberFormat("th-TH", {
@@ -1142,7 +1152,17 @@ function UpdateModal({ job, close, save, busy }) {
             entry.oculusLogs = oculusLogs;
           }
           if (questFarm) { const count = Number(values.questsCompleted); if (!Number.isInteger(count) || count < 1) return; entry.questsCompleted = count; }
-          if (selectedServices.includes("account_care")) entry.checklist = tasksFor(job.game).map((label, i) => ({ label, done: Boolean(checks[i]) }));
+          if (selectedServices.includes("account_care")) entry.checklist = tasksFor(job.game).map((task, i) => {
+            if (typeof task === "string") return { label: task, done: Boolean(checks[i]) };
+            const groups = task.groups.map((label, groupIndex) => ({
+              label,
+              done: task.subtasks?.length
+                ? task.subtasks.every((_, subtaskIndex) => Boolean(checks[`${i}:${groupIndex}:${subtaskIndex}`]))
+                : Boolean(checks[`${i}:${groupIndex}`]),
+              ...(task.subtasks?.length ? { subtasks: task.subtasks.map((subtask, subtaskIndex) => ({ label: subtask, done: Boolean(checks[`${i}:${groupIndex}:${subtaskIndex}`]) })) } : {}),
+            }));
+            return { label: task.label, done: groups.every((group) => group.done), groups };
+          });
           save(entry);
         }}
       >
@@ -1150,7 +1170,7 @@ function UpdateModal({ job, close, save, busy }) {
         {oreFarm && <div className="grid gap-3">{job.oreTypes.map((type) => <fieldset key={type} className="grid grid-cols-2 gap-3 rounded-lg border border-[#2c3032] p-3"><legend className="px-1 text-sm">{ores.find(([value]) => value === type)?.[1] || type}</legend>{[["start", "Start"], ["end", "End"]].map(([key, label]) => <label key={key} className="text-sm">{label}<input className={field} type="number" min={key === "end" ? oreCounts[type].start : 0} required value={oreCounts[type][key]} onChange={(e) => setOreCounts((prev) => ({ ...prev, [type]: { ...prev[type], [key]: e.target.value } }))} /></label>)}</fieldset>)}</div>}
         {oculusFarm && <div className="grid gap-3">{job.oculusTypes.map((type) => <fieldset key={type} className="grid grid-cols-2 gap-3 rounded-lg border border-[#2c3032] p-3"><legend className="px-1 text-sm">{oculi.find(([value]) => value === type)?.[1] || type}</legend>{[["start", "Start"], ["end", "End"]].map(([key, label]) => <label key={key} className="text-sm">{label}<input className={field} type="number" min={key === "end" ? oculusCounts[type].start : 0} required value={oculusCounts[type][key]} onChange={(e) => setOculusCounts((prev) => ({ ...prev, [type]: { ...prev[type], [key]: e.target.value } }))} /></label>)}</fieldset>)}</div>}
         {questFarm && <label className="text-sm text-[#adb0b0]">จำนวนเควสที่ทำวันนี้ (เป้าหมาย {job.targetQuests} เควส)<input className={field} type="number" min="1" step="1" required value={values.questsCompleted} onChange={(e) => set("questsCompleted", e.target.value)} /></label>}
-        {selectedServices.includes("account_care") && <div className="rounded-xl border border-[#2c3032] bg-[#181a1c] p-4"><p className="mb-3 text-sm text-[#adb0b0]">เช็กลิสต์วันนี้</p>{tasksFor(job.game).map((task, i) => <label key={task} className="flex items-center gap-3 border-t border-[#292c2f] py-2.5 text-sm"><input type="checkbox" checked={Boolean(checks[i])} onChange={(e) => setChecks((prev) => ({ ...prev, [i]: e.target.checked }))} className="accent-[#a9b08d]" />{task}</label>)}</div>}
+        {selectedServices.includes("account_care") && <div className="rounded-xl border border-[#2c3032] bg-[#181a1c] p-4"><p className="mb-3 text-sm text-[#adb0b0]">เช็กลิสต์วันนี้</p>{tasksFor(job.game).map((task, i) => typeof task === "string" ? <label key={task} className="flex items-center gap-3 border-t border-[#292c2f] py-2.5 text-sm"><input type="checkbox" checked={Boolean(checks[i])} onChange={(e) => setChecks((prev) => ({ ...prev, [i]: e.target.checked }))} className="accent-[#a9b08d]" />{task}</label> : <fieldset key={task.label} className="border-t border-[#292c2f] py-2.5"><legend className="text-sm text-[#deded9]">{task.label}</legend><div className="grid gap-2 sm:grid-cols-2">{task.groups.map((group, groupIndex) => <div key={group} className="rounded-lg border border-[#34383a] p-2.5"><p className="mb-1 text-xs text-[#a1a5a6]">{group}</p>{task.subtasks ? task.subtasks.map((subtask, subtaskIndex) => { const key = `${i}:${groupIndex}:${subtaskIndex}`; return <label key={subtask} className="flex items-center gap-2 py-1 text-sm"><input type="checkbox" checked={Boolean(checks[key])} onChange={(e) => setChecks((prev) => ({ ...prev, [key]: e.target.checked }))} className="accent-[#a9b08d]" />{subtask}</label>; }) : <label className="flex items-center gap-2 py-1 text-sm"><input type="checkbox" checked={Boolean(checks[`${i}:${groupIndex}`])} onChange={(e) => setChecks((prev) => ({ ...prev, [`${i}:${groupIndex}`]: e.target.checked }))} className="accent-[#a9b08d]" />ทำแล้ว</label>}</div>)}</div></fieldset>)}</div>}
         <label className="text-sm text-[#adb0b0]">
           รายละเอียดเพิ่มเติม
           <input
@@ -1397,8 +1417,7 @@ function DetailModal({
               {Array.from({ length: count }, (_, i) => {
                 const date = `${calendarMonth}-${String(i + 1).padStart(2, "0")}`,
                   records = entries[date] || [],
-                  checks = records.flatMap((record) => record.checklist || []),
-                  done = checks.filter((check) => check.done).length;
+                  { done, total } = checklistProgress(records.flatMap((record) => record.checklist || []));
                 return (
                   <button
                     key={date}
@@ -1409,7 +1428,7 @@ function DetailModal({
                     {i + 1}
                     {records.length > 0 && (
                       <small className="text-[9px] text-[#c5cdb0]">
-                        {done}/{checks.length}
+                        {done}/{total}
                       </small>
                     )}
                   </button>
@@ -1422,20 +1441,21 @@ function DetailModal({
             {selectedEntries.length ? (
               selectedEntries.map((entry, i) => (
                 <div key={i} className="mt-2">
-                  <p className="text-xs text-[#c5cdb0]">
-                    {entry.checklist.filter((item) => item.done).length}/
-                    {entry.checklist.length} รายการ
-                  </p>
+                  {(() => { const { done, total } = checklistProgress(entry.checklist || []); return <p className="text-xs text-[#c5cdb0]">{done}/{total} รายการ</p>; })()}
                   {entry.note && (
                     <p className="text-xs text-[#a1a5a6]">{entry.note}</p>
                   )}
                   <ul className="mt-2 grid grid-cols-2 gap-1">
-                    {entry.checklist.map((item) => (
+                    {(entry.checklist || []).map((item) => (
                       <li
                         key={item.label}
                         className={`text-xs ${item.done ? "text-[#d0d6c3]" : "text-[#929697]"}`}
                       >
                         {item.done ? "✓" : "·"} {item.label}
+                        {item.groups?.map((group) => <ul key={group.label} className="ml-3 mt-1 text-[#a1a5a6]">
+                          <li>{group.done ? "✓" : "·"} {group.label}</li>
+                          {group.subtasks?.map((subtask) => <li key={subtask.label} className="ml-3">{subtask.done ? "✓" : "·"} {subtask.label}</li>)}
+                        </ul>)}
                       </li>
                     ))}
                   </ul>
@@ -1454,7 +1474,7 @@ function DetailModal({
           {(entry.oreLogs || []).length > 0 && <p className="mt-1 text-xs text-[#a1a5a6]">{entry.oreLogs.map((log) => `${ores.find(([type]) => type === log.oreType)?.[1] || log.oreType} +${log.earned}`).join(" · ")}</p>}
           {(entry.oculusLogs || []).length > 0 && <p className="mt-1 text-xs text-[#a1a5a6]">{entry.oculusLogs.map((log) => `${oculi.find(([type]) => type === log.oculusType)?.[1] || log.oculusType} +${log.earned}`).join(" · ")}</p>}
           {entry.questsCompleted != null && <p className="mt-1 text-xs text-[#a1a5a6]">เควส +{entry.questsCompleted}</p>}
-          {entry.checklist?.length > 0 && <p className="mt-1 text-xs text-[#a1a5a6]">เช็กลิสต์ {entry.checklist.filter((item) => item.done).length}/{entry.checklist.length}</p>}
+          {entry.checklist?.length > 0 && <p className="mt-1 text-xs text-[#a1a5a6]">เช็กลิสต์ {checklistProgress(entry.checklist).done}/{checklistProgress(entry.checklist).total}</p>}
         </article>)}
       </section>}
       {!readOnly && <div className="mt-5 flex flex-wrap justify-end gap-2">
