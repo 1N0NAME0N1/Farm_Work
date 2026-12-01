@@ -163,7 +163,8 @@ function App() {
   const isOwner = user?.id === OWNER_ID;
   const [page, setPage] = useState("dashboard"),
     [statusFilter, setStatusFilter] = useState("all"),
-    [month, setMonth] = useState(today().slice(0, 7));
+    [month, setMonth] = useState(today().slice(0, 7)),
+    [gameMonth, setGameMonth] = useState(today().slice(0, 7));
   const [modal, setModal] = useState(""),
     [selected, setSelected] = useState(null),
     [editing, setEditing] = useState(false),
@@ -319,10 +320,14 @@ function App() {
   const todayJobs = sorted.filter((job) => job.status === "active" && !wasReportedToday(job));
   const reportedTodayJobs = sorted.filter(wasReportedToday);
   const gameJobs = sorted.filter((job) => job.game === page),
+    gameMonths = [...new Set([todayDate.slice(0, 7), ...gameJobs.map((job) => job.date?.slice(0, 7)).filter((key) => /^\d{4}-\d{2}$/.test(key))])].sort().reverse(),
+    selectedGameMonth = gameMonths.includes(gameMonth) ? gameMonth : gameMonths[0],
+    gameMonthJobs = gameJobs.filter((job) => job.date?.slice(0, 7) === selectedGameMonth),
+    completedGameMonthJobs = gameMonthJobs.filter((job) => job.status === "completed"),
     visibleJobs =
       statusFilter === "all"
-        ? gameJobs
-        : gameJobs.filter((job) => job.status === statusFilter);
+        ? gameMonthJobs
+        : gameMonthJobs.filter((job) => job.status === statusFilter);
 
   if (!ready)
     return (
@@ -577,8 +582,7 @@ function App() {
                   {games[page]}
                 </h1>
                 <p className="mt-1 text-sm text-[#a1a5a6]">
-                  {gameJobs.length} รายการ · งานเสร็จแล้ว{" "}
-                  {gameJobs.filter((job) => job.status === "completed").length}
+                  {new Intl.DateTimeFormat("th-TH", { month: "long", year: "numeric" }).format(new Date(`${selectedGameMonth}-01T00:00:00`))} · เสร็จแล้ว {completedGameMonthJobs.length} / ทั้งหมด {gameMonthJobs.length} งาน
                 </p>
               </div>
               {isOwner && (
@@ -590,6 +594,12 @@ function App() {
               </button>
               )}
             </div>
+            <label className="mb-5 block max-w-xs text-xs text-[#a1a5a6]">
+              เลือกเดือน
+              <select className={`${field} mt-2`} value={selectedGameMonth} onChange={(e) => setGameMonth(e.target.value)}>
+                {gameMonths.map((key) => <option key={key} value={key}>{new Intl.DateTimeFormat("th-TH", { month: "long", year: "numeric" }).format(new Date(`${key}-01T00:00:00`))}</option>)}
+              </select>
+            </label>
             <div className="mb-5 flex gap-2">
               {[
                 ["all", "ทั้งหมด"],
@@ -604,8 +614,8 @@ function App() {
                   {label}{" "}
                   <span className="ml-1 text-xs">
                     {key === "all"
-                      ? gameJobs.length
-                      : gameJobs.filter((job) => job.status === key).length}
+                      ? gameMonthJobs.length
+                      : gameMonthJobs.filter((job) => job.status === key).length}
                   </span>
                 </button>
               ))}
