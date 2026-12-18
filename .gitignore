@@ -3,3 +3,7 @@ Thumbs.db
 node_modules/
 dist/
 supabase/.temp/
+.agents/
+.codex/
+.impeccable/
+.visual-review/

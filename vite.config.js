@@ -7,4 +7,13 @@ export default defineConfig({
   base: "/Farm_Work/",
   plugins: [react(), tailwindcss()],
   resolve: { alias: { "@": path.resolve(".") } },
+  build: {
+    rolldownOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes("@supabase/supabase-js")) return "supabase";
+        },
+      },
+    },
+  },
 });

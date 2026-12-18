@@ -24,7 +24,7 @@ The user creates jobs with a customer, agreed price, duration, and customer cond
 - Create, edit, and delete job records; the agreed price is set when a job is created and cannot be edited later.
 - Record daily progress for jobs, including gem totals, ore counts, quest counts, or account-care checklists as appropriate.
 - Automatically complete gem and quest jobs at their target, ore jobs when every selected ore reaches its target, and account-care jobs after the configured number of distinct report days.
-- Count income only when a job is completed, grouped by completion month.
+- Count income only when a job is completed, grouped by the job's start month (`job_date`).
 - Persist account and job data with Supabase Auth and Supabase Database.
 - Existing implementation uses React, Vite, Tailwind CSS, and GitHub Pages.
 - Preserve all existing workflows and data behavior during visual redesign.

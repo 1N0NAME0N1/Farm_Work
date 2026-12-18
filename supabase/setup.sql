@@ -223,7 +223,8 @@ notify pgrst, 'reload schema';
 
 
 -- Private customer details are visible only to the configured owner.
-grant select on public.farm_job_private to anon, authenticated;
+revoke all on public.farm_job_private from anon;
+grant select, insert, update, delete on public.farm_job_private to authenticated;
 create policy "Only owner can read private farm job details" on public.farm_job_private
   for select to authenticated using (
     auth.uid() = '366b259b-dd59-43ac-8b40-caade4a46a63'::uuid and exists (
