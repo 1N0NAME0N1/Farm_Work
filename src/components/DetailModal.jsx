@@ -18,6 +18,7 @@ export default function DetailModal({
   close,
   onEdit,
   onUpdate,
+  onBackdate,
   onEditEntry,
   onDeleteEntry,
   onDelete,
@@ -456,6 +457,11 @@ export default function DetailModal({
           <button type="button" className={btn} onClick={onEdit}>
             แก้ไขงาน
           </button>
+          {job.status === "active" && onBackdate && (
+            <button type="button" className={btn} onClick={onBackdate}>
+              บันทึกย้อนหลัง
+            </button>
+          )}
           {canRecordToday && (
             <button
               type="button"

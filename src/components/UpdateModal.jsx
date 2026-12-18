@@ -2,17 +2,20 @@ import { useState } from "react";
 import {
   checklistChecksFor,
   currency,
+  latestMissingPastDate,
   oculusLabel,
   oreLabel,
   servicesOf,
   tasksFor,
   today,
+  yesterday,
 } from "../constants/farming.js";
 import { btn, field, Modal } from "./ui.jsx";
 
 export default function UpdateModal({
   job,
   editingEntry = null,
+  backdate = false,
   close,
   save,
   busy,
@@ -26,7 +29,16 @@ export default function UpdateModal({
     ["world_quest", "story_quest"].includes(service),
   );
 
-  const last = job.updates.at(-1);
+  const initialDate = isEditing
+    ? editingEntry?.date || today()
+    : backdate
+      ? latestMissingPastDate(job)
+      : today();
+
+  const last =
+    [...(job.updates || [])]
+      .filter((entry) => !backdate || entry.date < initialDate)
+      .at(-1) || null;
   const [values, setValues] = useState(() => ({
     currencyStart: editingEntry?.currencyStart ?? last?.currencyEnd ?? 0,
     rollsStart: editingEntry?.rollsStart ?? last?.rollsEnd ?? 0,
@@ -34,16 +46,11 @@ export default function UpdateModal({
     rollsEnd: editingEntry?.rollsEnd ?? "",
     questsCompleted: editingEntry?.questsCompleted ?? "",
     note: editingEntry?.note || "",
-    date: editingEntry?.date || today(),
+    date: initialDate,
   }));
 
   const [checks, setChecks] = useState(() =>
-    checklistChecksFor(
-      job,
-      job.game,
-      editingEntry?.date || today(),
-      editingEntry,
-    ),
+    checklistChecksFor(job, job.game, initialDate, editingEntry),
   );
 
   const [oreCounts, setOreCounts] = useState(() =>
@@ -56,6 +63,7 @@ export default function UpdateModal({
           return [type, { start: existingLog.start, end: existingLog.end }];
         }
         const previous = [...job.updates]
+          .filter((entry) => !backdate || entry.date < initialDate)
           .reverse()
           .find((entry) => entry.oreLogs?.some((log) => log.oreType === type));
         return [
@@ -79,6 +87,7 @@ export default function UpdateModal({
           return [type, { start: existingLog.start, end: existingLog.end }];
         }
         const previous = [...job.updates]
+          .filter((entry) => !backdate || entry.date < initialDate)
           .reverse()
           .find((entry) =>
             entry.oculusLogs?.some((log) => log.oculusType === type),
@@ -103,17 +112,19 @@ export default function UpdateModal({
 
   const title = isEditing
     ? "แก้ไขรายงานรายวัน"
-    : selectedServices.length > 1
-      ? "บันทึกความคืบหน้ารายวัน"
-      : gem
-        ? "บันทึกยอดฟาร์มรายวัน"
-        : oreFarm
-          ? "บันทึกจำนวนแร่รายวัน"
-          : oculusFarm
-            ? "บันทึกจำนวนคูลัสรายวัน"
-            : questFarm
-              ? "บันทึกจำนวนเควสรายวัน"
-              : "เช็กลิสต์ดูแลไอดีรายวัน";
+    : backdate
+      ? "บันทึกความคืบหน้าย้อนหลัง"
+      : selectedServices.length > 1
+        ? "บันทึกความคืบหน้ารายวัน"
+        : gem
+          ? "บันทึกยอดฟาร์มรายวัน"
+          : oreFarm
+            ? "บันทึกจำนวนแร่รายวัน"
+            : oculusFarm
+              ? "บันทึกจำนวนคูลัสรายวัน"
+              : questFarm
+                ? "บันทึกจำนวนเควสรายวัน"
+                : "เช็กลิสต์ดูแลไอดีรายวัน";
 
   const handleSubmit = (event) => {
     event.preventDefault();
@@ -121,6 +132,11 @@ export default function UpdateModal({
 
     if (!values.date) {
       setFormError("กรุณาระบุวันที่");
+      return;
+    }
+
+    if (backdate && values.date >= today()) {
+      setFormError("การบันทึกย้อนหลังต้องเลือกวันที่ก่อนหน้าวันนี้");
       return;
     }
 
@@ -469,6 +485,7 @@ export default function UpdateModal({
           <input
             className={field}
             type="date"
+            max={backdate ? yesterday() : undefined}
             required
             value={values.date}
             onChange={(event) => {
@@ -479,6 +496,11 @@ export default function UpdateModal({
               }
             }}
           />
+          {backdate && (
+            <small className="mt-1 block text-xs text-[#929697]">
+              เลือกวันที่ก่อนหน้านี้ที่ยังไม่ได้บันทึก (ระบบเลือกวันล่าสุดที่ว่างให้อัตโนมัติ)
+            </small>
+          )}
         </label>
 
         {formError && (

@@ -61,6 +61,7 @@ function App() {
   const [selected, setSelected] = useState(null);
   const [editing, setEditing] = useState(false);
   const [editingEntry, setEditingEntry] = useState(null);
+  const [backdating, setBackdating] = useState(false);
   const [toast, setToast] = useState("");
   const [busy, setBusy] = useState(false);
   const [authMessage, setAuthMessage] = useState("");
@@ -314,6 +315,15 @@ function App() {
     }
     setSelected(job);
     setEditingEntry(null);
+    setBackdating(false);
+    setModal("update");
+  };
+
+  const openBackdate = (job) => {
+    if (!isOwner || job.status === "completed") return;
+    setSelected(job);
+    setEditingEntry(null);
+    setBackdating(true);
     setModal("update");
   };
 
@@ -321,6 +331,7 @@ function App() {
     if (!isOwner || entry._sequence == null) return;
     setSelected(job);
     setEditingEntry(entry);
+    setBackdating(false);
     setModal("update");
   };
 
@@ -967,8 +978,10 @@ function App() {
         <UpdateModal
           job={selected}
           editingEntry={editingEntry}
+          backdate={backdating}
           close={() => {
             setEditingEntry(null);
+            setBackdating(false);
             setModal("");
           }}
           busy={busy}
@@ -1011,6 +1024,7 @@ function App() {
                 await loadJobs();
               }
               setEditingEntry(null);
+              setBackdating(false);
               setModal("");
               notify(
                 next.status === "completed" && old.status === "active"
@@ -1041,6 +1055,9 @@ function App() {
           }
           onUpdate={() =>
             openUpdate(jobs.find((job) => job.id === selected.id) || selected)
+          }
+          onBackdate={() =>
+            openBackdate(jobs.find((job) => job.id === selected.id) || selected)
           }
           onEditEntry={(entry) =>
             openEditEntry(

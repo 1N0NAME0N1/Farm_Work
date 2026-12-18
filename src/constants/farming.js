@@ -184,6 +184,25 @@ export const checklistChecksFor = (job, game, reportDate, existingEntry = null) 
 
 export const today = () => new Date().toLocaleDateString("en-CA");
 
+export const yesterday = () => {
+  const date = new Date(`${today()}T00:00:00`);
+  date.setDate(date.getDate() - 1);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+};
+
+export const latestMissingPastDate = (job) => {
+  const existing = new Set((job?.updates || []).map((entry) => entry.date).filter(Boolean));
+  const cursor = new Date(`${today()}T00:00:00`);
+  const floor = job?.date || "";
+  for (let i = 1; i <= 60; i += 1) {
+    cursor.setDate(cursor.getDate() - 1);
+    const key = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, "0")}-${String(cursor.getDate()).padStart(2, "0")}`;
+    if (floor && key < floor) break;
+    if (!existing.has(key)) return key;
+  }
+  return yesterday();
+};
+
 export const money = (n) =>
   new Intl.NumberFormat("th-TH", {
     style: "currency",
