@@ -9,14 +9,17 @@ import {
   oreLabel,
   serviceOptions,
   summarizeJobProgress,
+  today,
 } from "../constants/farming.js";
-import { btn, Modal, Status } from "./ui.jsx";
+import { btn, btnDanger, btnPrimary, Modal, Status } from "./ui.jsx";
 
 export default function DetailModal({
   job,
   readOnly = false,
   reportedToday = false,
+  busy = false,
   close,
+  onCopyLink,
   onEdit,
   onUpdate,
   onBackdate,
@@ -47,6 +50,7 @@ export default function DetailModal({
   );
   const accountCare = selectedServices.includes("account_care");
 
+  const todayDate = today();
   const days = new Date(`${calendarMonth}-01T00:00:00`);
   const monthEntries = job.updates.filter((entry) =>
     entry.date?.startsWith(calendarMonth),
@@ -95,19 +99,34 @@ export default function DetailModal({
     (!reportedToday || canRepeatSameDay);
 
   return (
-    <Modal title={job.title} close={close} size="xl">
+    <Modal
+      title={job.title}
+      close={close}
+      size="xl"
+      headerActions={
+        onCopyLink ? (
+          <button
+            type="button"
+            onClick={() => onCopyLink(job)}
+            className="min-h-10 rounded-lg border border-[#34383a] bg-[#1b1e20] px-3 py-1.5 text-xs font-medium text-[#deded9] transition hover:border-[#585b47] hover:bg-[#222526]"
+          >
+            คัดลอกลิงก์
+          </button>
+        ) : null
+      }
+    >
       <div className="-mt-2 mb-5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2 text-sm text-[#a1a5a6]">
           <span>{games[job.game]}</span>
           {!readOnly && (
             <>
-              <span className="text-[#686d70]">/</span>
+              <span className="text-[#a1a5a6]">/</span>
               <span>ลูกค้า: {job.client || "-"}</span>
             </>
           )}
-          <span className="text-[#686d70]">/</span>
+          <span className="text-[#a1a5a6]">/</span>
           <span>เริ่ม {dateText(job.date)}</span>
-          <span className="text-[#686d70]">/</span>
+          <span className="text-[#a1a5a6]">/</span>
           <span>{categoryNames}</span>
         </div>
         <Status status={job.status} />
@@ -122,11 +141,11 @@ export default function DetailModal({
             <strong className="mt-1 block text-2xl tabular-nums text-[#d0d6c3]">
               {money(job.status === "completed" ? job.agreedAmount : 0)}
             </strong>
-            <p className="mt-1 text-xs text-[#929697]">
+            <p className="mt-1 text-xs text-[#a1a5a6]">
               ค่าจ้างที่ตกลง: {money(job.agreedAmount)}
             </p>
           </div>
-          <section className="rounded-xl border border-[#2c3032] bg-[#181a1c] p-4 md:col-span-2">
+          <section className="rounded-xl border border-[#2a2d30] bg-[#181a1c] p-4 md:col-span-2">
             <h3 className="text-xs font-medium text-[#a1a5a6]">เงื่อนไขของลูกค้า</h3>
             <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-[#deded9]">
               {job.customerConditions?.trim() || "ไม่มีเงื่อนไขเพิ่มเติม"}
@@ -138,7 +157,7 @@ export default function DetailModal({
       {/* ภาพรวมความคืบหน้าทุกหมวดที่เปิดไว้ */}
       <section className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {gem && (
-          <div className="rounded-xl border border-[#2c3032] bg-[#181a1c] p-4">
+          <div className="rounded-xl border border-[#2a2d30] bg-[#181a1c] p-4">
             <div className="flex items-center justify-between text-xs text-[#a1a5a6]">
               <span>ฟาร์ม{currency[job.game]}</span>
               <span className="tabular-nums text-[#d0d6c3]">{gemProgress}%</span>
@@ -147,7 +166,14 @@ export default function DetailModal({
               {gems.toLocaleString("th-TH")} /{" "}
               {job.targetGems.toLocaleString("th-TH")} {currency[job.game]}
             </strong>
-            <div className="mt-2.5 h-1.5 w-full rounded-full bg-[#2c3032]">
+            <div
+              role="progressbar"
+              aria-valuenow={gemProgress}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label="ความคืบหน้าฟาร์มเจม"
+              className="mt-2.5 h-1.5 w-full rounded-full bg-[#2a2d30]"
+            >
               <div
                 className="h-full rounded-full bg-[#a9b08d]"
                 style={{ width: `${gemProgress}%` }}
@@ -157,7 +183,7 @@ export default function DetailModal({
         )}
 
         {oreFarm && (
-          <div className="rounded-xl border border-[#2c3032] bg-[#181a1c] p-4">
+          <div className="rounded-xl border border-[#2a2d30] bg-[#181a1c] p-4">
             <p className="text-xs text-[#a1a5a6]">ฟาร์มแร่รายชนิด</p>
             <ul className="mt-2 space-y-1.5 text-xs">
               {job.oreTypes.map((type) => {
@@ -184,7 +210,7 @@ export default function DetailModal({
         )}
 
         {oculusFarm && (
-          <div className="rounded-xl border border-[#2c3032] bg-[#181a1c] p-4">
+          <div className="rounded-xl border border-[#2a2d30] bg-[#181a1c] p-4">
             <p className="text-xs text-[#a1a5a6]">ฟาร์มคูลัสรายประเภท</p>
             <ul className="mt-2 space-y-1.5 text-xs">
               {job.oculusTypes.map((type) => {
@@ -211,25 +237,25 @@ export default function DetailModal({
         )}
 
         {questFarm && (
-          <div className="rounded-xl border border-[#2c3032] bg-[#181a1c] p-4">
+          <div className="rounded-xl border border-[#2a2d30] bg-[#181a1c] p-4">
             <p className="text-xs text-[#a1a5a6]">ความคืบหน้าเควส</p>
             <strong className="mt-1 block text-lg tabular-nums text-[#e9e9e4]">
               {completedQuests.toLocaleString("th-TH")} /{" "}
               {job.targetQuests.toLocaleString("th-TH")} เควส
             </strong>
-            <p className="mt-1 text-xs text-[#929697]">
+            <p className="mt-1 text-xs text-[#a1a5a6]">
               รายงานแล้ว {reportedDays} วัน
             </p>
           </div>
         )}
 
         {accountCare && (
-          <div className="rounded-xl border border-[#2c3032] bg-[#181a1c] p-4">
+          <div className="rounded-xl border border-[#2a2d30] bg-[#181a1c] p-4">
             <p className="text-xs text-[#a1a5a6]">ดูแลไอดี</p>
             <strong className="mt-1 block text-lg tabular-nums text-[#e9e9e4]">
               {reportedDays} / {job.durationDays} วัน
             </strong>
-            <p className="mt-1 text-xs text-[#929697]">
+            <p className="mt-1 text-xs text-[#a1a5a6]">
               นับจากจำนวนวันที่บันทึกเช็กลิสต์
             </p>
           </div>
@@ -241,14 +267,26 @@ export default function DetailModal({
       >
         {accountCare && (
           <section>
-            <h3 className="mb-3 font-semibold text-[#e9e9e4]">
-              ปฏิทินเช็กลิสต์รายวัน
-            </h3>
-            <div className="rounded-xl border border-[#2c3032] p-3">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-semibold text-[#e9e9e4]">
+                ปฏิทินเช็กลิสต์รายวัน
+              </h3>
+              <div className="flex items-center gap-3 text-xs text-[#a1a5a6]">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-sm border border-[#585b47] bg-[#191b1d]" />
+                  มีบันทึก
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-sm ring-1 ring-[#a9b08d]" />
+                  วันนี้
+                </span>
+              </div>
+            </div>
+            <div className="rounded-xl border border-[#2a2d30] p-3">
               <div className="mb-3 flex items-center justify-between">
                 <button
                   type="button"
-                  className={btn}
+                  className={`${btn} min-h-11 min-w-11 px-3`}
                   aria-label="เดือนก่อน"
                   onClick={() => moveMonth(-1)}
                 >
@@ -262,14 +300,14 @@ export default function DetailModal({
                 </strong>
                 <button
                   type="button"
-                  className={btn}
+                  className={`${btn} min-h-11 min-w-11 px-3`}
                   aria-label="เดือนถัดไป"
                   onClick={() => moveMonth(1)}
                 >
                   ›
                 </button>
               </div>
-              <div className="grid grid-cols-7 gap-1 text-center text-[10px] text-[#a1a5a6]">
+              <div className="grid grid-cols-7 gap-1 text-center text-xs text-[#a1a5a6]">
                 {["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"].map((label) => (
                   <span key={label}>{label}</span>
                 ))}
@@ -284,23 +322,30 @@ export default function DetailModal({
                   const { done, total } = checklistProgress(
                     records.at(-1)?.checklist || [],
                   );
+                  const isToday = date === todayDate;
+                  const cellLabel = `${dateText(date)}${
+                    records.length
+                      ? ` · บันทึกแล้ว ${done}/${total} รายการ`
+                      : " · ไม่มีบันทึก"
+                  }`;
                   return (
                     <button
                       type="button"
                       key={date}
+                      aria-label={cellLabel}
                       aria-pressed={careDate === date}
                       onClick={() => setCareDate(date)}
-                      className={`flex min-h-10 flex-col items-center justify-center rounded-md text-xs ${
+                      className={`flex min-h-11 flex-col items-center justify-center rounded-md text-xs tabular-nums transition ${
                         careDate === date
-                          ? "bg-[#343a2a] text-[#e1e6d1]"
+                          ? "bg-[#343a2a] font-semibold text-[#e1e6d1]"
                           : records.length
-                            ? "border border-[#3b4033] bg-[#191b1d]"
+                            ? "border border-[#585b47] bg-[#191b1d] text-[#deded9]"
                             : "text-[#deded9] hover:bg-[#222526]"
-                      }`}
+                      } ${isToday ? "ring-1 ring-[#a9b08d]" : ""}`}
                     >
-                      {i + 1}
+                      <span>{i + 1}</span>
                       {records.length > 0 && (
-                        <small className="text-[9px] text-[#c5cdb0]">
+                        <small className="text-xs leading-tight text-[#c5cdb0]">
                           {done}/{total}
                         </small>
                       )}
@@ -310,7 +355,7 @@ export default function DetailModal({
               </div>
             </div>
 
-            <div className="mt-3 max-h-60 overflow-auto rounded-lg border border-[#2c3032] p-3">
+            <div className="mt-3 max-h-60 overflow-auto rounded-lg border border-[#2a2d30] p-3">
               <strong className="text-sm">{dateText(careDate)}</strong>
               {selectedCareEntries.length ? (
                 selectedCareEntries.map((entry, i) => {
@@ -318,7 +363,7 @@ export default function DetailModal({
                   return (
                     <div key={entry._sequence ?? i} className="mt-2">
                       <p className="text-xs text-[#c5cdb0]">
-                        {done}/{total} รายการ
+                        ทำแล้ว {done}/{total} รายการ
                       </p>
                       {entry.note && (
                         <p className="text-xs text-[#a1a5a6]">{entry.note}</p>
@@ -327,20 +372,20 @@ export default function DetailModal({
                         {(entry.checklist || []).map((item) => (
                           <li
                             key={item.label}
-                            className={`text-xs ${item.done ? "text-[#d0d6c3]" : "text-[#929697]"}`}
+                            className={`text-xs ${item.done ? "text-[#d0d6c3]" : "text-[#a1a5a6]"}`}
                           >
-                            {item.done ? "✓" : "·"} {item.label}
+                            {item.done ? "[✓]" : "[ ]"} {item.label}
                             {item.groups?.map((group) => (
                               <ul
                                 key={group.label}
                                 className="ml-3 mt-1 text-[#a1a5a6]"
                               >
                                 <li>
-                                  {group.done ? "✓" : "·"} {group.label}
+                                  {group.done ? "[✓]" : "[ ]"} {group.label}
                                 </li>
                                 {group.subtasks?.map((subtask) => (
                                   <li key={subtask.label} className="ml-3">
-                                    {subtask.done ? "✓" : "·"} {subtask.label}
+                                    {subtask.done ? "[✓]" : "[ ]"} {subtask.label}
                                   </li>
                                 ))}
                               </ul>
@@ -366,7 +411,7 @@ export default function DetailModal({
             {sortedUpdatesDesc.map((entry, index) => (
               <article
                 key={entry._sequence ?? `${entry.date}-${index}`}
-                className="rounded-lg border border-[#2c3032] bg-[#181a1c] p-3.5 text-sm"
+                className="rounded-lg border border-[#2a2d30] bg-[#181a1c] p-3.5 text-sm"
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
@@ -374,7 +419,7 @@ export default function DetailModal({
                       {dateText(entry.date)}
                     </strong>
                     {dateTotals[entry.date] > 1 && (
-                      <span className="rounded bg-[#212523] px-1.5 py-0.5 text-[10px] text-[#c1c9a3]">
+                      <span className="rounded bg-[#212523] px-2 py-0.5 text-xs text-[#c1c9a3]">
                         ครั้งที่ {roundMap.get(entry)}
                       </span>
                     )}
@@ -383,15 +428,17 @@ export default function DetailModal({
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
+                        disabled={busy}
                         onClick={() => onEditEntry?.(entry)}
-                        className="rounded border border-[#34383a] bg-[#1b1e20] px-2.5 py-1 text-xs text-[#deded9] hover:bg-[#222526]"
+                        className="min-h-9 rounded-md border border-[#34383a] bg-[#1b1e20] px-3 py-1.5 text-xs text-[#deded9] hover:border-[#585b47] hover:bg-[#222526] disabled:opacity-60"
                       >
                         แก้ไข
                       </button>
                       <button
                         type="button"
+                        disabled={busy}
                         onClick={() => onDeleteEntry?.(entry)}
-                        className="rounded border border-[#57352f] bg-[#251918] px-2.5 py-1 text-xs text-[#dfa197] hover:bg-[#312120]"
+                        className="min-h-9 rounded-md border border-[#57352f] bg-[#251918] px-3 py-1.5 text-xs text-[#dfa197] hover:bg-[#312120] disabled:opacity-60"
                       >
                         ลบ
                       </button>
@@ -399,17 +446,20 @@ export default function DetailModal({
                   )}
                 </div>
 
-                <div className="mt-2 space-y-1.5 text-xs text-[#a1a5a6]">
+                <div className="mt-2 space-y-1.5 text-xs text-[#a1a5a6] tabular-nums">
                   {gem && entry.gemsEarned != null && (
                     <p>
                       <span className="font-medium text-[#d0d6c3]">
                         +{Number(entry.gemsEarned || 0).toLocaleString("th-TH")}{" "}
-                        {currency[job.game]} · +{Number(entry.rollsEarned || 0)}{" "}
+                        {currency[job.game]} · +
+                        {Number(entry.rollsEarned || 0).toLocaleString("th-TH")}{" "}
                         โรล
                       </span>{" "}
-                      ({entry.currencyStart} → {entry.currencyEnd}{" "}
-                      {currency[job.game]} · {entry.rollsStart} → {entry.rollsEnd}{" "}
-                      โรล)
+                      ({Number(entry.currencyStart || 0).toLocaleString("th-TH")}{" "}
+                      → {Number(entry.currencyEnd || 0).toLocaleString("th-TH")}{" "}
+                      {currency[job.game]} ·{" "}
+                      {Number(entry.rollsStart || 0).toLocaleString("th-TH")} →{" "}
+                      {Number(entry.rollsEnd || 0).toLocaleString("th-TH")} โรล)
                     </p>
                   )}
 
@@ -417,8 +467,10 @@ export default function DetailModal({
                     <ul className="grid gap-1 sm:grid-cols-2">
                       {entry.oreLogs.map((log) => (
                         <li key={log.oreType}>
-                          {oreLabel(log.oreType)}: {log.start} → {log.end} · +
-                          {log.earned}
+                          {oreLabel(log.oreType)}:{" "}
+                          {Number(log.start || 0).toLocaleString("th-TH")} →{" "}
+                          {Number(log.end || 0).toLocaleString("th-TH")} · +
+                          {Number(log.earned || 0).toLocaleString("th-TH")}
                         </li>
                       ))}
                     </ul>
@@ -428,8 +480,10 @@ export default function DetailModal({
                     <ul className="grid gap-1 sm:grid-cols-2">
                       {entry.oculusLogs.map((log) => (
                         <li key={log.oculusType}>
-                          {oculusLabel(log.oculusType)}: {log.start} → {log.end}{" "}
-                          · +{log.earned}
+                          {oculusLabel(log.oculusType)}:{" "}
+                          {Number(log.start || 0).toLocaleString("th-TH")} →{" "}
+                          {Number(log.end || 0).toLocaleString("th-TH")} · +
+                          {Number(log.earned || 0).toLocaleString("th-TH")}
                         </li>
                       ))}
                     </ul>
@@ -437,7 +491,8 @@ export default function DetailModal({
 
                   {entry.questsCompleted != null && (
                     <p className="text-[#d0d6c3]">
-                      ทำเควส +{Number(entry.questsCompleted).toLocaleString("th-TH")}{" "}
+                      ทำเควส +
+                      {Number(entry.questsCompleted).toLocaleString("th-TH")}{" "}
                       เควส
                     </p>
                   )}
@@ -457,7 +512,7 @@ export default function DetailModal({
             ))}
 
             {!sortedUpdatesDesc.length && (
-              <p className="rounded-lg border border-[#2c3032] p-4 text-sm text-[#a1a5a6]">
+              <p className="rounded-lg border border-[#2a2d30] p-4 text-sm text-[#a1a5a6]">
                 ยังไม่มีรายการบันทึก
               </p>
             )}
@@ -469,23 +524,35 @@ export default function DetailModal({
         <div className="mt-6 flex flex-wrap justify-end gap-2 border-t border-[#2a2d30] pt-4">
           <button
             type="button"
-            className="rounded-lg border border-[#57352f] bg-[#251918] px-3 py-2 text-sm text-[#dfa197]"
+            disabled={busy}
+            className={btnDanger}
             onClick={onDelete}
           >
             ลบงาน
           </button>
-          <button type="button" className={btn} onClick={onEdit}>
+          <button
+            type="button"
+            disabled={busy}
+            className={btn}
+            onClick={onEdit}
+          >
             แก้ไขงาน
           </button>
           {job.status === "active" && onBackdate && (
-            <button type="button" className={btn} onClick={onBackdate}>
+            <button
+              type="button"
+              disabled={busy}
+              className={btn}
+              onClick={onBackdate}
+            >
               บันทึกย้อนหลัง
             </button>
           )}
           {canRecordToday && (
             <button
               type="button"
-              className="rounded-lg bg-[#a9b08d] px-3 py-2 text-sm font-semibold text-[#11130e] transition hover:bg-[#bcc59f]"
+              disabled={busy}
+              className={btnPrimary}
               onClick={onUpdate}
             >
               {reportedToday

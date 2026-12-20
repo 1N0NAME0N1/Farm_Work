@@ -65,17 +65,17 @@ select {
   transition: border-color 160ms ease, background-color 160ms ease;
 }
 select:hover:not(:disabled) {
-  border-color: #4a4e42;
+  border-color: #585b47;
 }
 input[type="checkbox"] {
   display: inline-grid;
-  width: 1rem;
-  height: 1rem;
+  width: 1.05rem;
+  height: 1.05rem;
   flex: none;
   appearance: none;
   place-content: center;
   border: 1px solid #555a4a;
-  border-radius: 4px;
+  border-radius: 6px;
   background: #1b1e20;
   cursor: pointer;
   transition: background-color 140ms ease, border-color 140ms ease;

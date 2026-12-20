@@ -1,6 +1,7 @@
 import { useState } from "react";
+import { formatSupabaseError } from "../lib/errors.js";
 import { getRememberPreference, setRememberPreference } from "../lib/supabase.js";
-import { field, Modal } from "./ui.jsx";
+import { btnPrimary, field, Modal } from "./ui.jsx";
 
 export default function AuthModal({ client, message, setMessage, close }) {
   const [busy, setBusy] = useState(false);
@@ -16,13 +17,21 @@ export default function AuthModal({ client, message, setMessage, close }) {
         className="mt-5 grid gap-4"
         onSubmit={async (event) => {
           event.preventDefault();
-          if (!client) return;
+          if (!client) {
+            setMessage("ยังไม่ได้ตั้งค่าการเชื่อมต่อฐานข้อมูล");
+            return;
+          }
           setRememberPreference(remember);
+          setMessage("");
           setBusy(true);
           const result = await client.auth.signInWithPassword(credentials);
           setBusy(false);
-          setMessage(result.error?.message || "");
-          if (!result.error) close();
+          if (result.error) {
+            setMessage(formatSupabaseError(result.error, "เข้าสู่ระบบไม่สำเร็จ"));
+            return;
+          }
+          setMessage("");
+          close();
         }}
       >
         <label className="text-sm text-[#adb0b0]">
@@ -32,10 +41,13 @@ export default function AuthModal({ client, message, setMessage, close }) {
             type="email"
             autoComplete="email"
             required
+            aria-invalid={Boolean(message) || undefined}
+            aria-describedby={message ? "auth-error" : undefined}
             value={credentials.email}
-            onChange={(event) =>
-              setCredentials({ ...credentials, email: event.target.value })
-            }
+            onChange={(event) => {
+              setMessage("");
+              setCredentials({ ...credentials, email: event.target.value });
+            }}
           />
         </label>
         <label className="text-sm text-[#adb0b0]">
@@ -46,10 +58,13 @@ export default function AuthModal({ client, message, setMessage, close }) {
             minLength="8"
             autoComplete="current-password"
             required
+            aria-invalid={Boolean(message) || undefined}
+            aria-describedby={message ? "auth-error" : undefined}
             value={credentials.password}
-            onChange={(event) =>
-              setCredentials({ ...credentials, password: event.target.value })
-            }
+            onChange={(event) => {
+              setMessage("");
+              setCredentials({ ...credentials, password: event.target.value });
+            }}
           />
         </label>
         <label className="mt-1 flex cursor-pointer items-center gap-2.5 text-sm text-[#deded9]">
@@ -60,15 +75,21 @@ export default function AuthModal({ client, message, setMessage, close }) {
           />
           <span>จำการเข้าสู่ระบบ</span>
         </label>
+        {message && (
+          <p
+            id="auth-error"
+            role="alert"
+            className="rounded-lg border border-[#57352f] bg-[#251918] px-3 py-2 text-xs text-[#dfa197]"
+          >
+            {message}
+          </p>
+        )}
         <button
           disabled={busy || !client}
-          className="rounded-lg bg-[#a9b08d] py-3 text-sm font-semibold text-[#11130e] transition hover:bg-[#bcc59f] disabled:opacity-60"
+          className={`${btnPrimary} w-full py-3`}
         >
           {busy ? "กำลังเข้าสู่ระบบ..." : "เข้าสู่ระบบ"}
         </button>
-        <p role="status" className="min-h-5 text-center text-sm text-[#deded9]">
-          {message}
-        </p>
       </form>
     </Modal>
   );

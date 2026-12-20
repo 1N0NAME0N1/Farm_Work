@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   allowsSameDayRepeat,
   checklistChecksFor,
@@ -7,11 +7,42 @@ import {
   oculusLabel,
   oreLabel,
   servicesOf,
+  summarizeJobProgress,
   tasksFor,
   today,
   yesterday,
 } from "../constants/farming.js";
-import { btn, field, Modal } from "./ui.jsx";
+import { btn, btnPrimary, field, Modal } from "./ui.jsx";
+
+function priorGemValues(job, targetDate, isBackdate) {
+  const previous = [...(job.updates || [])]
+    .filter((entry) => !isBackdate || (entry.date && entry.date <= targetDate))
+    .filter((entry) => entry.currencyEnd != null || entry.rollsEnd != null)
+    .at(-1);
+  return {
+    currencyStart: previous?.currencyEnd ?? 0,
+    rollsStart: previous?.rollsEnd ?? 0,
+  };
+}
+
+function priorLogStartMap(job, types, logKey, fieldKey, targetDate, isBackdate) {
+  return Object.fromEntries(
+    types.map((type) => {
+      const previous = [...(job.updates || [])]
+        .filter((entry) => !isBackdate || (entry.date && entry.date <= targetDate))
+        .reverse()
+        .find((entry) => entry[logKey]?.some((log) => log[fieldKey] === type));
+      return [
+        type,
+        {
+          start:
+            previous?.[logKey]?.find((log) => log[fieldKey] === type)?.end ?? 0,
+          end: "",
+        },
+      ];
+    }),
+  );
+}
 
 export default function UpdateModal({
   job,
@@ -30,6 +61,7 @@ export default function UpdateModal({
   const questFarm = selectedServices.some((service) =>
     ["world_quest", "story_quest"].includes(service),
   );
+  const accountCare = selectedServices.includes("account_care");
 
   const initialDate = isEditing
     ? editingEntry?.date || today()
@@ -37,13 +69,15 @@ export default function UpdateModal({
       ? latestMissingPastDate(job)
       : today();
 
-  const last =
-    [...(job.updates || [])]
-      .filter((entry) => !backdate || entry.date <= initialDate)
-      .at(-1) || null;
+  const initialGemStart = useMemo(
+    () => priorGemValues(job, initialDate, backdate),
+    [job, initialDate, backdate],
+  );
+
   const [values, setValues] = useState(() => ({
-    currencyStart: editingEntry?.currencyStart ?? last?.currencyEnd ?? 0,
-    rollsStart: editingEntry?.rollsStart ?? last?.rollsEnd ?? 0,
+    currencyStart:
+      editingEntry?.currencyStart ?? initialGemStart.currencyStart,
+    rollsStart: editingEntry?.rollsStart ?? initialGemStart.rollsStart,
     currencyEnd: editingEntry?.currencyEnd ?? "",
     rollsEnd: editingEntry?.rollsEnd ?? "",
     questsCompleted: editingEntry?.questsCompleted ?? "",
@@ -51,72 +85,183 @@ export default function UpdateModal({
     date: initialDate,
   }));
 
+  const [startTouched, setStartTouched] = useState(false);
+  const [dirty, setDirty] = useState(false);
+
   const [checks, setChecks] = useState(() =>
     checklistChecksFor(job, job.game, initialDate, editingEntry),
   );
 
   const [oreCounts, setOreCounts] = useState(() =>
-    Object.fromEntries(
-      job.oreTypes.map((type) => {
-        const existingLog = editingEntry?.oreLogs?.find(
-          (log) => log.oreType === type,
-        );
-        if (existingLog) {
-          return [type, { start: existingLog.start, end: existingLog.end }];
-        }
-        const previous = [...job.updates]
-          .filter((entry) => !backdate || entry.date <= initialDate)
-          .reverse()
-          .find((entry) => entry.oreLogs?.some((log) => log.oreType === type));
-        return [
-          type,
-          {
-            start: previous?.oreLogs?.find((log) => log.oreType === type)?.end ?? 0,
-            end: "",
-          },
-        ];
-      }),
-    ),
+    isEditing
+      ? Object.fromEntries(
+          job.oreTypes.map((type) => {
+            const existingLog = editingEntry?.oreLogs?.find(
+              (log) => log.oreType === type,
+            );
+            return [
+              type,
+              { start: existingLog?.start ?? 0, end: existingLog?.end ?? "" },
+            ];
+          }),
+        )
+      : priorLogStartMap(
+          job,
+          job.oreTypes,
+          "oreLogs",
+          "oreType",
+          initialDate,
+          backdate,
+        ),
   );
 
   const [oculusCounts, setOculusCounts] = useState(() =>
-    Object.fromEntries(
-      job.oculusTypes.map((type) => {
-        const existingLog = editingEntry?.oculusLogs?.find(
-          (log) => log.oculusType === type,
-        );
-        if (existingLog) {
-          return [type, { start: existingLog.start, end: existingLog.end }];
-        }
-        const previous = [...job.updates]
-          .filter((entry) => !backdate || entry.date <= initialDate)
-          .reverse()
-          .find((entry) =>
-            entry.oculusLogs?.some((log) => log.oculusType === type),
-          );
-        return [
-          type,
-          {
-            start:
-              previous?.oculusLogs?.find((log) => log.oculusType === type)?.end ?? 0,
-            end: "",
-          },
-        ];
-      }),
-    ),
+    isEditing
+      ? Object.fromEntries(
+          job.oculusTypes.map((type) => {
+            const existingLog = editingEntry?.oculusLogs?.find(
+              (log) => log.oculusType === type,
+            );
+            return [
+              type,
+              { start: existingLog?.start ?? 0, end: existingLog?.end ?? "" },
+            ];
+          }),
+        )
+      : priorLogStartMap(
+          job,
+          job.oculusTypes,
+          "oculusLogs",
+          "oculusType",
+          initialDate,
+          backdate,
+        ),
   );
 
   const [formError, setFormError] = useState("");
   const set = (key, value) => {
+    setDirty(true);
     setFormError("");
+    if (key === "currencyStart" || key === "rollsStart") {
+      setStartTouched(true);
+    }
     setValues((prev) => ({ ...prev, [key]: value }));
   };
+
+  const progress = useMemo(() => summarizeJobProgress(job), [job]);
+  const summaryLines = [];
+  if (gem) {
+    const remaining = Math.max(0, job.targetGems - progress.gems);
+    summaryLines.push(
+      `เจมสะสม ${progress.gems.toLocaleString("th-TH")} / ${job.targetGems.toLocaleString("th-TH")} ${currency[job.game]} (เหลือ ${remaining.toLocaleString("th-TH")})`,
+    );
+  }
+  if (oreFarm) {
+    const doneOres = job.oreTypes.filter(
+      (type) =>
+        Number(job.oreTargets?.[type]) > 0 &&
+        (progress.oreTotals[type] || 0) >= Number(job.oreTargets[type]),
+    ).length;
+    summaryLines.push(`แร่ครบ ${doneOres}/${job.oreTypes.length} ชนิด`);
+  }
+  if (oculusFarm) {
+    const doneOculi = job.oculusTypes.filter(
+      (type) =>
+        Number(job.oculusTargets?.[type]) > 0 &&
+        (progress.oculusTotals[type] || 0) >= Number(job.oculusTargets[type]),
+    ).length;
+    summaryLines.push(`คูลัสครบ ${doneOculi}/${job.oculusTypes.length} ประเภท`);
+  }
+  if (questFarm) {
+    const remainingQuests = Math.max(
+      0,
+      job.targetQuests - progress.completedQuests,
+    );
+    summaryLines.push(
+      `เควส ${progress.completedQuests.toLocaleString("th-TH")} / ${job.targetQuests.toLocaleString("th-TH")} (เหลือ ${remainingQuests.toLocaleString("th-TH")})`,
+    );
+  }
+  if (accountCare) {
+    summaryLines.push(
+      `ดูแลแล้ว ${progress.reportedDays} / ${job.durationDays} วัน`,
+    );
+  }
+
+  // Live gem calculation preview
+  const gemPreview = useMemo(() => {
+    if (!gem || values.currencyEnd === "" || values.rollsEnd === "") return null;
+    const start = Number(values.currencyStart);
+    const end = Number(values.currencyEnd);
+    const rStart = Number(values.rollsStart);
+    const rEnd = Number(values.rollsEnd);
+    if ([start, end, rStart, rEnd].some((n) => !Number.isFinite(n))) return null;
+    const rollsEarned = rEnd - rStart;
+    const gemsEarned = end - start + rollsEarned * 160;
+    return { gemsEarned, rollsEarned };
+  }, [
+    gem,
+    values.currencyStart,
+    values.currencyEnd,
+    values.rollsStart,
+    values.rollsEnd,
+  ]);
 
   const sameDateExistingCount = job.updates.filter(
     (entry) =>
       entry.date === values.date &&
       (!isEditing || entry._sequence !== editingEntry._sequence),
   ).length;
+
+  const taskGroups = useMemo(() => {
+    if (!accountCare) return [];
+    const all = tasksFor(job.game).map((task, index) => {
+      const reset = typeof task === "string" ? "daily" : task.reset || "daily";
+      return { task, index, reset };
+    });
+    if (job.game !== "genshin") {
+      return [{ id: "daily", label: "รายการดูแลไอดี", items: all }];
+    }
+    return [
+      {
+        id: "daily",
+        label: "งานรายวัน",
+        items: all.filter((item) => item.reset === "daily"),
+      },
+      {
+        id: "weekly",
+        label: "งานรายสัปดาห์ (รีวันจันทร์)",
+        items: all.filter((item) => item.reset === "weekly"),
+      },
+      {
+        id: "cycle",
+        label: "รายรอบและต่อเนื่อง",
+        items: all.filter((item) => !["daily", "weekly"].includes(item.reset)),
+      },
+    ].filter((group) => group.items.length > 0);
+  }, [accountCare, job.game]);
+
+  const dailyTaskIndexes = useMemo(() => {
+    const dailyGroup = taskGroups.find((group) => group.id === "daily");
+    return (dailyGroup?.items || [])
+      .filter(({ task }) => typeof task === "string" || !task.groups)
+      .map(({ index }) => index);
+  }, [taskGroups]);
+
+  const allDailyChecked =
+    dailyTaskIndexes.length > 0 &&
+    dailyTaskIndexes.every((index) => Boolean(checks[index]));
+
+  const toggleAllDaily = () => {
+    setDirty(true);
+    const nextValue = !allDailyChecked;
+    setChecks((prev) => {
+      const next = { ...prev };
+      for (const index of dailyTaskIndexes) {
+        next[index] = nextValue;
+      }
+      return next;
+    });
+  };
 
   const title = isEditing
     ? "แก้ไขรายงานรายวัน"
@@ -134,6 +279,64 @@ export default function UpdateModal({
                 ? "บันทึกจำนวนเควสรายวัน"
                 : "เช็กลิสต์ดูแลไอดีรายวัน";
 
+  const handleDateChange = (nextDate) => {
+    set("date", nextDate);
+    if (!isEditing && nextDate) {
+      setChecks(checklistChecksFor(job, job.game, nextDate));
+      if (!startTouched) {
+        const nextGem = priorGemValues(job, nextDate, true);
+        setValues((prev) => ({
+          ...prev,
+          date: nextDate,
+          currencyStart: nextGem.currencyStart,
+          rollsStart: nextGem.rollsStart,
+        }));
+        if (oreFarm) {
+          setOreCounts((prev) => {
+            const nextStarts = priorLogStartMap(
+              job,
+              job.oreTypes,
+              "oreLogs",
+              "oreType",
+              nextDate,
+              true,
+            );
+            return Object.fromEntries(
+              job.oreTypes.map((type) => [
+                type,
+                {
+                  start: nextStarts[type]?.start ?? 0,
+                  end: prev[type]?.end ?? "",
+                },
+              ]),
+            );
+          });
+        }
+        if (oculusFarm) {
+          setOculusCounts((prev) => {
+            const nextStarts = priorLogStartMap(
+              job,
+              job.oculusTypes,
+              "oculusLogs",
+              "oculusType",
+              nextDate,
+              true,
+            );
+            return Object.fromEntries(
+              job.oculusTypes.map((type) => [
+                type,
+                {
+                  start: nextStarts[type]?.start ?? 0,
+                  end: prev[type]?.end ?? "",
+                },
+              ]),
+            );
+          });
+        }
+      }
+    }
+  };
+
   const handleSubmit = (event) => {
     event.preventDefault();
     setFormError("");
@@ -143,7 +346,13 @@ export default function UpdateModal({
       return;
     }
 
-    if (backdate && values.date >= today()) {
+    const todayStr = today();
+    if (values.date > todayStr) {
+      setFormError("ไม่สามารถบันทึกวันที่ในอนาคตได้");
+      return;
+    }
+
+    if (backdate && values.date >= todayStr) {
       setFormError("การบันทึกย้อนหลังต้องเลือกวันที่ก่อนหน้าวันนี้");
       return;
     }
@@ -248,7 +457,7 @@ export default function UpdateModal({
       entry.questsCompleted = count;
     }
 
-    if (selectedServices.includes("account_care")) {
+    if (accountCare) {
       entry.checklist = tasksFor(job.game).map((task, i) => {
         if (typeof task === "string") return { label: task, done: Boolean(checks[i]) };
         if (!task.groups) return { label: task.label, done: Boolean(checks[i]) };
@@ -280,29 +489,73 @@ export default function UpdateModal({
   };
 
   return (
-    <Modal title={title} close={close} size="lg">
+    <Modal title={title} close={close} size="lg" dirty={dirty && !busy}>
+      {/* แถบสรุปงาน เป้าหมาย และเงื่อนไขลูกค้า */}
+      <div className="mb-4 rounded-xl border border-[#2a2d30] bg-[#181a1c] p-3.5 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <strong className="text-sm text-[#e9e9e4]">{job.title}</strong>
+          {job.client && (
+            <span className="text-[#a1a5a6]">ลูกค้า: {job.client}</span>
+          )}
+        </div>
+        {summaryLines.length > 0 && (
+          <p className="mt-1.5 text-[#c1c9a3] tabular-nums">
+            {summaryLines.join(" · ")}
+          </p>
+        )}
+        {job.customerConditions?.trim() && (
+          <p className="mt-2 border-t border-[#2a2d30] pt-2 whitespace-pre-wrap break-words text-[#deded9]">
+            เงื่อนไขลูกค้า: {job.customerConditions.trim()}
+          </p>
+        )}
+      </div>
+
       <form className="grid gap-4" onSubmit={handleSubmit}>
         {gem && (
-          <div className="grid grid-cols-2 gap-3">
-            {[
-              ["currencyStart", `${currency[job.game]} เริ่มต้น`],
-              ["rollsStart", "โรลเริ่มต้น"],
-              ["currencyEnd", `${currency[job.game]} สิ้นวัน`],
-              ["rollsEnd", "โรลสิ้นวัน"],
-            ].map(([key, label]) => (
-              <label key={key} className="text-sm text-[#adb0b0]">
-                {label}
-                <input
-                  className={field}
-                  type="number"
-                  min="0"
-                  step="1"
-                  required
-                  value={values[key]}
-                  onChange={(event) => set(key, event.target.value)}
-                />
-              </label>
-            ))}
+          <div className="space-y-2.5">
+            <div className="grid grid-cols-2 gap-3">
+              {[
+                ["currencyStart", `${currency[job.game]} เริ่มต้น`],
+                ["rollsStart", "โรลเริ่มต้น"],
+                ["currencyEnd", `${currency[job.game]} สิ้นวัน`],
+                ["rollsEnd", "โรลสิ้นวัน"],
+              ].map(([key, label]) => (
+                <label key={key} className="text-sm text-[#adb0b0]">
+                  {label}
+                  <input
+                    className={field}
+                    type="number"
+                    min="0"
+                    step="1"
+                    required
+                    value={values[key]}
+                    onChange={(event) => set(key, event.target.value)}
+                  />
+                </label>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#2a2d30] bg-[#181a1c] px-3 py-2 text-xs">
+              <span className="text-[#a1a5a6]">
+                คำนวณอัตโนมัติ (1 โรล = 160 {currency[job.game]})
+              </span>
+              {gemPreview ? (
+                <strong
+                  className={`tabular-nums ${
+                    gemPreview.gemsEarned < 0 || gemPreview.rollsEarned < 0
+                      ? "text-[#dfa197]"
+                      : "text-[#d0d6c3]"
+                  }`}
+                >
+                  {gemPreview.gemsEarned >= 0 ? "+" : ""}
+                  {gemPreview.gemsEarned.toLocaleString("th-TH")}{" "}
+                  {currency[job.game]} ·{" "}
+                  {gemPreview.rollsEarned >= 0 ? "+" : ""}
+                  {gemPreview.rollsEarned.toLocaleString("th-TH")} โรล
+                </strong>
+              ) : (
+                <span className="text-[#a1a5a6]">กรอกยอดสิ้นวันเพื่อดูผลรวม</span>
+              )}
+            </div>
           </div>
         )}
 
@@ -311,7 +564,7 @@ export default function UpdateModal({
             {job.oreTypes.map((type) => (
               <fieldset
                 key={type}
-                className="grid grid-cols-2 gap-3 rounded-lg border border-[#2c3032] p-3"
+                className="grid grid-cols-2 gap-3 rounded-lg border border-[#2a2d30] p-3"
               >
                 <legend className="px-1 text-sm text-[#deded9]">
                   {oreLabel(type)}
@@ -330,6 +583,8 @@ export default function UpdateModal({
                       required
                       value={oreCounts[type]?.[key] ?? ""}
                       onChange={(event) => {
+                        setDirty(true);
+                        if (key === "start") setStartTouched(true);
                         setFormError("");
                         setOreCounts((prev) => ({
                           ...prev,
@@ -349,7 +604,7 @@ export default function UpdateModal({
             {job.oculusTypes.map((type) => (
               <fieldset
                 key={type}
-                className="grid grid-cols-2 gap-3 rounded-lg border border-[#2c3032] p-3"
+                className="grid grid-cols-2 gap-3 rounded-lg border border-[#2a2d30] p-3"
               >
                 <legend className="px-1 text-sm text-[#deded9]">
                   {oculusLabel(type)}
@@ -368,6 +623,8 @@ export default function UpdateModal({
                       required
                       value={oculusCounts[type]?.[key] ?? ""}
                       onChange={(event) => {
+                        setDirty(true);
+                        if (key === "start") setStartTouched(true);
                         setFormError("");
                         setOculusCounts((prev) => ({
                           ...prev,
@@ -384,7 +641,7 @@ export default function UpdateModal({
 
         {questFarm && (
           <label className="text-sm text-[#adb0b0]">
-            จำนวนเควสที่ทำวันนี้ (เป้าหมาย {job.targetQuests} เควส)
+            จำนวนเควสที่ทำวันนี้ (เป้าหมาย {job.targetQuests.toLocaleString("th-TH")} เควส)
             <input
               className={field}
               type="number"
@@ -397,80 +654,112 @@ export default function UpdateModal({
           </label>
         )}
 
-        {selectedServices.includes("account_care") && (
-          <div className="rounded-xl border border-[#2c3032] bg-[#181a1c] p-4">
-            <p className="mb-3 text-sm text-[#adb0b0]">เช็กลิสต์วันนี้</p>
-            {tasksFor(job.game).map((task, i) =>
-              typeof task === "string" || !task.groups ? (
-                <label
-                  key={typeof task === "string" ? task : task.label}
-                  className="flex items-center gap-3 border-t border-[#292c2f] py-2.5 text-sm"
+        {accountCare && (
+          <div className="space-y-4 rounded-xl border border-[#2a2d30] bg-[#181a1c] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-medium text-[#deded9]">เช็กลิสต์ดูแลไอดี</p>
+              {dailyTaskIndexes.length > 0 && (
+                <button
+                  type="button"
+                  onClick={toggleAllDaily}
+                  className="min-h-9 rounded-lg border border-[#34383a] bg-[#1b1e20] px-3 py-1.5 text-xs text-[#d0d6c3] transition hover:border-[#585b47] hover:bg-[#222526]"
                 >
-                  <input
-                    type="checkbox"
-                    checked={Boolean(checks[i])}
-                    onChange={(event) =>
-                      setChecks((prev) => ({ ...prev, [i]: event.target.checked }))
-                    }
-                  />
-                  {typeof task === "string" ? task : task.label}
-                </label>
-              ) : (
-                <fieldset
-                  key={task.label}
-                  className="border-t border-[#292c2f] py-2.5"
-                >
-                  <legend className="text-sm text-[#deded9]">{task.label}</legend>
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    {task.groups.map((group, groupIndex) => (
-                      <div
-                        key={group}
-                        className="rounded-lg border border-[#34383a] p-2.5"
-                      >
-                        <p className="mb-1 text-xs text-[#a1a5a6]">{group}</p>
-                        {task.subtasks ? (
-                          task.subtasks.map((subtask, subtaskIndex) => {
-                            const key = `${i}:${groupIndex}:${subtaskIndex}`;
-                            return (
-                              <label
-                                key={subtask}
-                                className="flex items-center gap-2 py-1 text-sm"
-                              >
+                  {allDailyChecked
+                    ? "เอาติ๊กรายวันออกทั้งหมด"
+                    : "ติ๊กรายวันทั้งหมด"}
+                </button>
+              )}
+            </div>
+
+            {taskGroups.map((groupSection) => (
+              <div key={groupSection.id} className="space-y-1">
+                <p className="text-xs font-medium text-[#a1a5a6]">
+                  {groupSection.label}
+                </p>
+                {groupSection.items.map(({ task, index }) =>
+                  typeof task === "string" || !task.groups ? (
+                    <label
+                      key={typeof task === "string" ? task : task.label}
+                      className="flex min-h-10 cursor-pointer items-center gap-3 border-t border-[#2a2d30] py-2 text-sm"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={Boolean(checks[index])}
+                        onChange={(event) => {
+                          setDirty(true);
+                          setChecks((prev) => ({
+                            ...prev,
+                            [index]: event.target.checked,
+                          }));
+                        }}
+                      />
+                      {typeof task === "string" ? task : task.label}
+                    </label>
+                  ) : (
+                    <fieldset
+                      key={task.label}
+                      className="border-t border-[#2a2d30] py-2.5"
+                    >
+                      <legend className="text-sm text-[#deded9]">
+                        {task.label}
+                      </legend>
+                      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                        {task.groups.map((group, groupIndex) => (
+                          <div
+                            key={group}
+                            className="rounded-lg border border-[#34383a] p-2.5"
+                          >
+                            <p className="mb-1 text-xs text-[#a1a5a6]">{group}</p>
+                            {task.subtasks ? (
+                              task.subtasks.map((subtask, subtaskIndex) => {
+                                const key = `${index}:${groupIndex}:${subtaskIndex}`;
+                                return (
+                                  <label
+                                    key={subtask}
+                                    className="flex min-h-9 cursor-pointer items-center gap-2 py-1 text-sm"
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={Boolean(checks[key])}
+                                      onChange={(event) => {
+                                        setDirty(true);
+                                        setChecks((prev) => ({
+                                          ...prev,
+                                          [key]: event.target.checked,
+                                        }));
+                                      }}
+                                    />
+                                    {subtask}
+                                  </label>
+                                );
+                              })
+                            ) : (
+                              <label className="flex min-h-9 cursor-pointer items-center gap-2 py-1 text-sm">
                                 <input
                                   type="checkbox"
-                                  checked={Boolean(checks[key])}
-                                  onChange={(event) =>
+                                  checked={Boolean(
+                                    checks[`${index}:${groupIndex}`],
+                                  )}
+                                  onChange={(event) => {
+                                    setDirty(true);
                                     setChecks((prev) => ({
                                       ...prev,
-                                      [key]: event.target.checked,
-                                    }))
-                                  }
+                                      [`${index}:${groupIndex}`]:
+                                        event.target.checked,
+                                    }));
+                                  }}
                                 />
-                                {subtask}
+                                ทำแล้ว
                               </label>
-                            );
-                          })
-                        ) : (
-                          <label className="flex items-center gap-2 py-1 text-sm">
-                            <input
-                              type="checkbox"
-                              checked={Boolean(checks[`${i}:${groupIndex}`])}
-                              onChange={(event) =>
-                                setChecks((prev) => ({
-                                  ...prev,
-                                  [`${i}:${groupIndex}`]: event.target.checked,
-                                }))
-                              }
-                            />
-                            ทำแล้ว
-                          </label>
-                        )}
+                            )}
+                          </div>
+                        ))}
                       </div>
-                    ))}
-                  </div>
-                </fieldset>
-              ),
-            )}
+                    </fieldset>
+                  ),
+                )}
+              </div>
+            ))}
           </div>
         )}
 
@@ -490,19 +779,13 @@ export default function UpdateModal({
           <input
             className={field}
             type="date"
-            max={backdate ? yesterday() : undefined}
+            max={backdate ? yesterday() : today()}
             required
             value={values.date}
-            onChange={(event) => {
-              const nextDate = event.target.value;
-              set("date", nextDate);
-              if (!isEditing) {
-                setChecks(checklistChecksFor(job, job.game, nextDate));
-              }
-            }}
+            onChange={(event) => handleDateChange(event.target.value)}
           />
           {backdate && (
-            <small className="mt-1 block text-xs text-[#929697]">
+            <small className="mt-1 block text-xs text-[#a1a5a6]">
               เลือกวันที่ก่อนหน้านี้ที่ยังไม่ได้บันทึก (ระบบเลือกวันล่าสุดที่ว่างให้อัตโนมัติ)
             </small>
           )}
@@ -514,7 +797,10 @@ export default function UpdateModal({
         </label>
 
         {formError && (
-          <p role="alert" className="text-xs text-[#dfa197]">
+          <p
+            role="alert"
+            className="rounded-lg border border-[#57352f] bg-[#251918] px-3 py-2 text-xs text-[#dfa197]"
+          >
             {formError}
           </p>
         )}
@@ -523,10 +809,7 @@ export default function UpdateModal({
           <button type="button" className={btn} onClick={close}>
             ยกเลิก
           </button>
-          <button
-            disabled={busy}
-            className="rounded-lg bg-[#a9b08d] px-4 py-2 text-sm font-semibold text-[#11130e] transition hover:bg-[#bcc59f] disabled:opacity-60"
-          >
+          <button disabled={busy} className={btnPrimary}>
             {busy ? "กำลังบันทึก…" : isEditing ? "บันทึกการแก้ไข" : "บันทึก"}
           </button>
         </div>

@@ -8,8 +8,9 @@ import {
   money,
   serviceOptions,
   summarizeJobProgress,
+  today,
 } from "../constants/farming.js";
-import { btn } from "./ui.jsx";
+import { btn, btnPrimary, Status } from "./ui.jsx";
 
 export default function JobCard({
   job,
@@ -58,26 +59,20 @@ export default function JobCard({
       ["world_quest", "story_quest"].includes(service),
     )
   ) {
-    details.push(`${completedQuests} / ${job.targetQuests} เควส`);
+    details.push(
+      `${completedQuests.toLocaleString("th-TH")} / ${job.targetQuests.toLocaleString("th-TH")} เควส`,
+    );
   }
   if (selectedServices.includes("account_care")) {
-    details.push(`${job.durationDays} วัน · บันทึกแล้ว ${reportedDays} วัน`);
+    details.push(`${reportedDays} / ${job.durationDays} วัน`);
   }
 
   const categoryNames = selectedServices
     .map((service) => serviceOptions.find(([value]) => value === service)?.[1])
     .filter(Boolean)
-    .join(", ");
+    .join(" · ");
 
-  const description = [
-    !readOnly && job.client,
-    categoryNames,
-    `เริ่ม ${dateText(job.date)}`,
-    details.join(" · "),
-  ]
-    .filter(Boolean)
-    .join(" / ");
-
+  const todayDate = today();
   const canRepeatSameDay = allowsSameDayRepeat(job);
   const canRecordToday =
     Boolean(onUpdate) &&
@@ -87,64 +82,70 @@ export default function JobCard({
   return (
     <article
       id={`job-${job.id}`}
-      className="flex flex-col overflow-hidden rounded-xl border border-[#292c2f] bg-[#141618] transition hover:border-[#4a4e42]"
+      className="flex flex-col rounded-xl border border-[#2a2d30] bg-[#141618] p-4 transition hover:border-[#585b47]"
     >
-      <div className="flex min-w-0 items-start gap-3 p-4 sm:gap-4">
+      <div className="flex min-w-0 items-start gap-3">
         <img
           src={job.game === "genshin" ? genshinIcon : wuwaIcon}
           alt={games[job.game]}
-          className="h-11 w-11 shrink-0 rounded-lg border border-[#2a2d30] object-cover sm:h-12 sm:w-12"
+          className="h-11 w-11 shrink-0 rounded-lg border border-[#2a2d30] object-cover"
         />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <p className="text-xs text-[#a1a5a6]">
-              {job.status === "completed" ? "เสร็จแล้ว" : "กำลังทำ"}
-            </p>
+            <Status status={job.status} />
             {carriedOver && (
-              <span className="rounded bg-[#212523] px-1.5 py-0.5 text-[10px] text-[#c1c9a3]">
+              <span className="rounded bg-[#212523] px-2 py-0.5 text-xs text-[#c1c9a3]">
                 ค้างจากเดือนก่อน
               </span>
             )}
+            {reportedToday && job.status === "active" && (
+              <span className="rounded border border-[#585b47] bg-[#212523] px-2 py-0.5 text-xs text-[#d0d6c3]">
+                บันทึกวันนี้แล้ว
+              </span>
+            )}
           </div>
-          <h3 className="mt-1 break-words text-sm font-semibold text-[#e9e9e4]">
+          <h3 className="mt-2 break-words text-sm font-semibold text-[#e9e9e4]">
             {job.title}
           </h3>
-          <p className="mt-1 break-words text-xs leading-5 text-[#a1a5a6]">
-            {description}
+          <p className="mt-1 break-words text-xs text-[#a1a5a6]">
+            {[!readOnly && job.client, categoryNames, `เริ่ม ${dateText(job.date)}`]
+              .filter(Boolean)
+              .join(" · ")}
           </p>
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-sm font-semibold tabular-nums text-[#e9e9e4]">
-              {readOnly ? "" : money(job.agreedAmount)}
-            </span>
-            <button
-              type="button"
-              onClick={onDetail}
-              className="rounded-lg border border-[#2a2d30] px-3 py-2 text-xs text-[#e9e9e4] transition hover:bg-white/5"
-            >
-              ดูรายละเอียด
-            </button>
-          </div>
         </div>
       </div>
 
+      {details.length > 0 && (
+        <p className="mt-3 break-words text-xs font-medium text-[#deded9] tabular-nums">
+          {details.join(" · ")}
+        </p>
+      )}
+
       {selectedServices.includes("gem_farm") && (
-        <div className="flex items-center gap-2 px-4 pt-1">
-          <div className="h-1 flex-1 rounded-full bg-[#2c3032]">
+        <div className="mt-2 flex items-center gap-2">
+          <div
+            role="progressbar"
+            aria-valuenow={gemProgress}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label="ความคืบหน้าฟาร์มเจม"
+            className="h-1.5 flex-1 rounded-full bg-[#2a2d30]"
+          >
             <div
               className="h-full rounded-full bg-[#a9b08d]"
               style={{ width: `${gemProgress}%` }}
             />
           </div>
-          <span className="text-[10px] tabular-nums text-[#a1a5a6]">
+          <span className="text-xs tabular-nums text-[#a1a5a6]">
             {gemProgress}%
           </span>
         </div>
       )}
 
-      <div className="mx-4 mt-3 border-t border-[#2a2d30] py-3">
+      <div className="mt-3 border-t border-[#2a2d30] pt-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs text-[#a1a5a6]">
-            บันทึกแล้ว {reportDates.length} วัน
+          <span className="text-xs text-[#a1a5a6] tabular-nums">
+            รายงาน {reportDates.length} วัน
             {job.updates.length > reportDates.length
               ? ` (${job.updates.length} ครั้ง)`
               : ""}
@@ -152,34 +153,58 @@ export default function JobCard({
           {reportDates.length ? (
             <div
               className="flex flex-wrap gap-1.5"
-              aria-label={`รายงาน ${reportDates.length} วัน`}
+              aria-label={`วันที่รายงานล่าสุด (${reportDates.length} วัน)`}
             >
-              {reportDates.slice(-5).map((date) => (
-                <time
-                  key={date}
-                  dateTime={date}
-                  className="rounded-md border border-[#34383a] px-2 py-1 text-[10px] tabular-nums text-[#deded9]"
-                >
-                  {new Intl.DateTimeFormat("th-TH", {
-                    day: "numeric",
-                    month: "short",
-                  }).format(new Date(`${date}T00:00:00`))}
-                </time>
-              ))}
+              {reportDates.slice(-4).map((date) => {
+                const isTodayMark = date === todayDate;
+                return (
+                  <time
+                    key={date}
+                    dateTime={date}
+                    className={`rounded-md border px-2 py-0.5 text-xs tabular-nums ${
+                      isTodayMark
+                        ? "border-[#585b47] bg-[#212523] text-[#d0d6c3]"
+                        : "border-[#34383a] text-[#deded9]"
+                    }`}
+                  >
+                    {new Intl.DateTimeFormat("th-TH", {
+                      day: "numeric",
+                      month: "short",
+                    }).format(new Date(`${date}T00:00:00`))}
+                  </time>
+                );
+              })}
             </div>
           ) : (
-            <span className="text-xs text-[#848889]">ยังไม่มีบันทึก</span>
+            <span className="text-xs text-[#a1a5a6]">ยังไม่มีบันทึก</span>
           )}
         </div>
       </div>
 
+      <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-3">
+        {!readOnly ? (
+          <span className="text-sm font-semibold tabular-nums text-[#e9e9e4]">
+            {money(job.agreedAmount)}
+          </span>
+        ) : (
+          <span className="text-xs text-[#a1a5a6]">กดดูประวัติรายวัน</span>
+        )}
+        <button
+          type="button"
+          onClick={onDetail}
+          className="min-h-10 rounded-lg border border-[#34383a] px-3 py-2 text-xs text-[#e9e9e4] transition hover:border-[#585b47] hover:bg-white/5"
+        >
+          ดูรายละเอียด
+        </button>
+      </div>
+
       {(canRecordToday || onEdit) && (
-        <div className="mt-auto flex gap-2 px-4 pb-4">
+        <div className="mt-3 flex gap-2 border-t border-[#2a2d30] pt-3">
           {canRecordToday && (
             <button
               type="button"
               onClick={onUpdate}
-              className="flex-1 rounded-lg border border-[#34383a] bg-[#1b1e20] px-2 py-2 text-xs text-[#deded9] transition hover:bg-[#222526]"
+              className={`${btnPrimary} min-h-10 flex-1 px-3 py-2 text-xs`}
             >
               {reportedToday ? "บันทึกเพิ่มวันนี้" : "บันทึกรายวัน"}
             </button>
@@ -188,7 +213,7 @@ export default function JobCard({
             <button
               type="button"
               onClick={onEdit}
-              className={`${btn} ${!canRecordToday ? "flex-1" : ""} px-3 py-2 text-xs`}
+              className={`${btn} min-h-10 ${!canRecordToday ? "flex-1" : ""} px-3 py-2 text-xs`}
             >
               แก้ไข
             </button>

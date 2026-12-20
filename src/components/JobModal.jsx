@@ -6,7 +6,7 @@ import {
   servicesOf,
   today,
 } from "../constants/farming.js";
-import { btn, field, Modal } from "./ui.jsx";
+import { btn, btnPrimary, field, Modal } from "./ui.jsx";
 
 export default function JobModal({ job, editing, close, save, busy }) {
   const [form, setForm] = useState(() => ({
@@ -27,8 +27,10 @@ export default function JobModal({ job, editing, close, save, busy }) {
     status: job?.status || "active",
     date: job?.date || today(),
   }));
+  const [dirty, setDirty] = useState(false);
   const [formError, setFormError] = useState("");
   const set = (key, value) => {
+    setDirty(true);
     setFormError("");
     setForm((prev) => ({ ...prev, [key]: value }));
   };
@@ -152,7 +154,12 @@ export default function JobModal({ job, editing, close, save, busy }) {
   };
 
   return (
-    <Modal title={editing ? "แก้ไขงาน" : "เพิ่มงานใหม่"} close={close} size="lg">
+    <Modal
+      title={editing ? "แก้ไขงาน" : "เพิ่มงานใหม่"}
+      close={close}
+      size="lg"
+      dirty={dirty && !busy}
+    >
       <form className="grid gap-4" onSubmit={handleSubmit}>
         <label className="block text-sm text-[#adb0b0]">
           ชื่องาน
@@ -164,19 +171,20 @@ export default function JobModal({ job, editing, close, save, busy }) {
             onChange={(event) => set("title", event.target.value)}
             placeholder="เช่น ฟาร์ม 6,400 เจม"
           />
-          <small className="mt-1 block text-xs text-[#929697]">
+          <small className="mt-1 block text-xs text-[#a1a5a6]">
             แสดงในโหมดผู้ชมสำหรับให้ลูกค้าติดตามความคืบหน้าได้
           </small>
         </label>
 
         <div className="grid grid-cols-2 gap-3">
-          <label className="text-sm text-[#adb0b0]">
+          <label className="col-span-2 text-sm text-[#adb0b0] sm:col-span-1">
             เกม
             <select
               className={field}
               value={form.game}
               onChange={(event) => {
                 const game = event.target.value;
+                setDirty(true);
                 setFormError("");
                 setForm((prev) => {
                   const services =
@@ -216,12 +224,13 @@ export default function JobModal({ job, editing, close, save, busy }) {
                 .map(([service, label]) => (
                   <label
                     key={service}
-                    className="flex items-center gap-2 rounded-lg border border-[#34383a] px-3 py-2 text-[#deded9]"
+                    className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-[#34383a] px-3 py-2 text-[#deded9] hover:border-[#585b47]"
                   >
                     <input
                       type="checkbox"
                       checked={form.services.includes(service)}
                       onChange={(event) => {
+                        setDirty(true);
                         setFormError("");
                         setForm((prev) => {
                           const services = event.target.checked
@@ -249,9 +258,16 @@ export default function JobModal({ job, editing, close, save, busy }) {
             placeholder: "ชื่อลูกค้า",
           })}
           <label className="block text-sm text-[#adb0b0]">
-            ค่าจ้างที่ตกลง (บาท · เฉพาะเจ้าของ)
+            <span className="flex items-center justify-between gap-2">
+              <span>ค่าจ้างที่ตกลง (บาท · เฉพาะเจ้าของ)</span>
+              {editing && (
+                <span className="rounded bg-[#212523] px-2 py-0.5 text-xs text-[#c1c9a3]">
+                  ล็อกแล้ว
+                </span>
+              )}
+            </span>
             <input
-              className={field}
+              className={`${field} ${editing ? "cursor-not-allowed border-[#2a2d30] bg-[#1b1e20] text-[#a1a5a6]" : ""}`}
               type="number"
               min="0"
               step="0.01"
@@ -260,11 +276,11 @@ export default function JobModal({ job, editing, close, save, busy }) {
               value={form.agreedAmount}
               onChange={(event) => set("agreedAmount", event.target.value)}
             />
-            {editing && (
-              <small className="text-xs text-[#929697]">
-                ค่าจ้างกำหนดตอนเพิ่มงานและแก้ไขไม่ได้
-              </small>
-            )}
+            <small className="mt-1 block text-xs text-[#a1a5a6]">
+              {editing
+                ? "ค่าจ้างกำหนดตอนสร้างงานและแก้ไขไม่ได้"
+                : "คำเตือน: ค่าจ้างจะถูกล็อกถาวรหลังบันทึก (แก้ไขทีหลังไม่ได้)"}
+            </small>
           </label>
         </div>
 
@@ -278,7 +294,9 @@ export default function JobModal({ job, editing, close, save, busy }) {
             onChange={(event) => set("customerConditions", event.target.value)}
             placeholder="เช่น งานที่ต้องทำเป็นพิเศษ หรือข้อตกลงในการส่งมอบ"
           />
-          <small className="text-xs text-[#929697]">ไม่เกิน 1,000 ตัวอักษร</small>
+          <small className="mt-1 block text-xs text-[#a1a5a6]">
+            ไม่เกิน 1,000 ตัวอักษร
+          </small>
         </label>
 
         {form.services.includes("gem_farm") &&
@@ -304,7 +322,7 @@ export default function JobModal({ job, editing, close, save, busy }) {
             {ores.map(([type, label]) => (
               <label
                 key={type}
-                className="grid grid-cols-[1fr_7rem] items-center gap-3 text-sm"
+                className="grid min-h-11 grid-cols-[1fr_7.5rem] items-center gap-3 text-sm"
               >
                 <span className="flex items-center gap-2">
                   <input
@@ -347,7 +365,7 @@ export default function JobModal({ job, editing, close, save, busy }) {
             {oculi.map(([type, label]) => (
               <label
                 key={type}
-                className="grid grid-cols-[1fr_7rem] items-center gap-3 text-sm"
+                className="grid min-h-11 grid-cols-[1fr_7.5rem] items-center gap-3 text-sm"
               >
                 <span className="flex items-center gap-2">
                   <input
@@ -393,7 +411,10 @@ export default function JobModal({ job, editing, close, save, busy }) {
           })}
 
         {formError && (
-          <p role="alert" className="text-xs text-[#dfa197]">
+          <p
+            role="alert"
+            className="rounded-lg border border-[#57352f] bg-[#251918] px-3 py-2 text-xs text-[#dfa197]"
+          >
             {formError}
           </p>
         )}
@@ -410,17 +431,18 @@ export default function JobModal({ job, editing, close, save, busy }) {
               <option value="completed">เสร็จแล้ว</option>
             </select>
           </label>
-          {input("วันที่เริ่ม", "date", { type: "date", required: true })}
+          {input("วันที่เริ่ม", "date", {
+            type: "date",
+            max: today(),
+            required: true,
+          })}
         </div>
 
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" className={btn} onClick={close}>
             ยกเลิก
           </button>
-          <button
-            disabled={busy}
-            className="rounded-lg bg-[#a9b08d] px-4 py-2 text-sm font-semibold text-[#11130e] transition hover:bg-[#bcc59f] disabled:opacity-60"
-          >
+          <button disabled={busy} className={btnPrimary}>
             {busy ? "กำลังบันทึก…" : "บันทึกงาน"}
           </button>
         </div>
