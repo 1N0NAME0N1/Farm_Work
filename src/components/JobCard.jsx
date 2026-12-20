@@ -1,6 +1,7 @@
 import genshinIcon from "../../assets/genshin-icon.jpg";
 import wuwaIcon from "../../assets/wuwa-icon.jpg";
 import {
+  allowsSameDayRepeat,
   currency,
   dateText,
   games,
@@ -77,7 +78,11 @@ export default function JobCard({
     .filter(Boolean)
     .join(" / ");
 
-  const canRecordToday = Boolean(onUpdate) && job.status === "active" && !reportedToday;
+  const canRepeatSameDay = allowsSameDayRepeat(job);
+  const canRecordToday =
+    Boolean(onUpdate) &&
+    job.status === "active" &&
+    (!reportedToday || canRepeatSameDay);
 
   return (
     <article
@@ -140,6 +145,9 @@ export default function JobCard({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs text-[#a1a5a6]">
             บันทึกแล้ว {reportDates.length} วัน
+            {job.updates.length > reportDates.length
+              ? ` (${job.updates.length} ครั้ง)`
+              : ""}
           </span>
           {reportDates.length ? (
             <div
@@ -173,7 +181,7 @@ export default function JobCard({
               onClick={onUpdate}
               className="flex-1 rounded-lg border border-[#34383a] bg-[#1b1e20] px-2 py-2 text-xs text-[#deded9] transition hover:bg-[#222526]"
             >
-              บันทึกรายวัน
+              {reportedToday ? "บันทึกเพิ่มวันนี้" : "บันทึกรายวัน"}
             </button>
           )}
           {onEdit && (

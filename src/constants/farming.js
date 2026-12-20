@@ -46,6 +46,9 @@ export const servicesOf = (job) =>
     ? job.services
     : [job?.service || "gem_farm"];
 
+export const allowsSameDayRepeat = (job) =>
+  !servicesOf(job).includes("account_care");
+
 export const tasksFor = (game) =>
   game === "genshin"
     ? [

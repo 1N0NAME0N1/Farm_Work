@@ -1,4 +1,5 @@
 import {
+  allowsSameDayRepeat,
   checklistProgress,
   currency,
   dateText,
@@ -37,6 +38,7 @@ export default function DetailModal({
     reportedDays,
   } = summarizeJobProgress(job);
 
+  const canRepeatSameDay = allowsSameDayRepeat(job);
   const gem = selectedServices.includes("gem_farm");
   const oreFarm = selectedServices.includes("ore_farm");
   const oculusFarm = selectedServices.includes("oculus_farm");
@@ -72,6 +74,14 @@ export default function DetailModal({
     .filter(Boolean)
     .join(" · ");
 
+  const dateTotals = {};
+  const roundMap = new Map();
+  for (const entry of job.updates) {
+    if (!entry.date) continue;
+    dateTotals[entry.date] = (dateTotals[entry.date] || 0) + 1;
+    roundMap.set(entry, dateTotals[entry.date]);
+  }
+
   const sortedUpdatesDesc = [...job.updates].sort(
     (a, b) =>
       (b.date || "").localeCompare(a.date || "") ||
@@ -79,7 +89,10 @@ export default function DetailModal({
   );
 
   const canRecordToday =
-    !readOnly && Boolean(onUpdate) && job.status === "active" && !reportedToday;
+    !readOnly &&
+    Boolean(onUpdate) &&
+    job.status === "active" &&
+    (!reportedToday || canRepeatSameDay);
 
   return (
     <Modal title={job.title} close={close} size="xl">
@@ -269,7 +282,7 @@ export default function DetailModal({
                   const date = `${calendarMonth}-${String(i + 1).padStart(2, "0")}`;
                   const records = entriesByDate[date] || [];
                   const { done, total } = checklistProgress(
-                    records.flatMap((record) => record.checklist || []),
+                    records.at(-1)?.checklist || [],
                   );
                   return (
                     <button
@@ -356,9 +369,16 @@ export default function DetailModal({
                 className="rounded-lg border border-[#2c3032] bg-[#181a1c] p-3.5 text-sm"
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
-                  <strong className="text-[#e9e9e4]">
-                    {dateText(entry.date)}
-                  </strong>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <strong className="text-[#e9e9e4]">
+                      {dateText(entry.date)}
+                    </strong>
+                    {dateTotals[entry.date] > 1 && (
+                      <span className="rounded bg-[#212523] px-1.5 py-0.5 text-[10px] text-[#c1c9a3]">
+                        ครั้งที่ {roundMap.get(entry)}
+                      </span>
+                    )}
+                  </div>
                   {!readOnly && entry._sequence != null && (
                     <div className="flex items-center gap-1.5">
                       <button
@@ -468,17 +488,19 @@ export default function DetailModal({
               className="rounded-lg bg-[#a9b08d] px-3 py-2 text-sm font-semibold text-[#11130e] transition hover:bg-[#bcc59f]"
               onClick={onUpdate}
             >
-              {selectedServices.length > 1
-                ? "บันทึกวันนี้"
-                : gem
-                  ? "บันทึกยอดวันนี้"
-                  : oreFarm
-                    ? "บันทึกจำนวนแร่วันนี้"
-                    : oculusFarm
-                      ? "บันทึกจำนวนคูลัสวันนี้"
-                      : questFarm
-                        ? "บันทึกจำนวนเควสวันนี้"
-                        : "เช็กลิสต์วันนี้"}
+              {reportedToday
+                ? "บันทึกเพิ่มวันนี้"
+                : selectedServices.length > 1
+                  ? "บันทึกวันนี้"
+                  : gem
+                    ? "บันทึกยอดวันนี้"
+                    : oreFarm
+                      ? "บันทึกจำนวนแร่วันนี้"
+                      : oculusFarm
+                        ? "บันทึกจำนวนคูลัสวันนี้"
+                        : questFarm
+                          ? "บันทึกจำนวนเควสวันนี้"
+                          : "เช็กลิสต์วันนี้"}
             </button>
           )}
         </div>

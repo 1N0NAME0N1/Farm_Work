@@ -16,6 +16,7 @@ import {
   Status,
 } from "./components/ui.jsx";
 import {
+  allowsSameDayRepeat,
   dateText,
   fromRow,
   games,
@@ -309,8 +310,8 @@ function App() {
       notify("งานนี้ปิดแล้ว ไม่สามารถบันทึกรายวันเพิ่มได้");
       return;
     }
-    if (wasReportedToday(job)) {
-      notify("งานนี้บันทึกรายงานของวันนี้ไปแล้ว");
+    if (wasReportedToday(job) && !allowsSameDayRepeat(job)) {
+      notify("งานดูแลไอดีบันทึกรายงานของวันนี้ไปแล้ว");
       return;
     }
     setSelected(job);
@@ -611,11 +612,7 @@ function App() {
                       reportedToday={wasReportedToday(job)}
                       onDetail={() => openDetail(job)}
                       onEdit={isOwner ? () => openJob(job) : undefined}
-                      onUpdate={
-                        isOwner && page === "today"
-                          ? () => openUpdate(job)
-                          : undefined
-                      }
+                      onUpdate={isOwner ? () => openUpdate(job) : undefined}
                     />
                   ),
                 )}

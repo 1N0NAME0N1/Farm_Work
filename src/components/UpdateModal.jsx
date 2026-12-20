@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  allowsSameDayRepeat,
   checklistChecksFor,
   currency,
   latestMissingPastDate,
@@ -21,6 +22,7 @@ export default function UpdateModal({
   busy,
 }) {
   const isEditing = Boolean(editingEntry);
+  const canRepeatSameDay = allowsSameDayRepeat(job);
   const selectedServices = servicesOf(job);
   const gem = selectedServices.includes("gem_farm");
   const oreFarm = selectedServices.includes("ore_farm");
@@ -37,7 +39,7 @@ export default function UpdateModal({
 
   const last =
     [...(job.updates || [])]
-      .filter((entry) => !backdate || entry.date < initialDate)
+      .filter((entry) => !backdate || entry.date <= initialDate)
       .at(-1) || null;
   const [values, setValues] = useState(() => ({
     currencyStart: editingEntry?.currencyStart ?? last?.currencyEnd ?? 0,
@@ -63,7 +65,7 @@ export default function UpdateModal({
           return [type, { start: existingLog.start, end: existingLog.end }];
         }
         const previous = [...job.updates]
-          .filter((entry) => !backdate || entry.date < initialDate)
+          .filter((entry) => !backdate || entry.date <= initialDate)
           .reverse()
           .find((entry) => entry.oreLogs?.some((log) => log.oreType === type));
         return [
@@ -87,7 +89,7 @@ export default function UpdateModal({
           return [type, { start: existingLog.start, end: existingLog.end }];
         }
         const previous = [...job.updates]
-          .filter((entry) => !backdate || entry.date < initialDate)
+          .filter((entry) => !backdate || entry.date <= initialDate)
           .reverse()
           .find((entry) =>
             entry.oculusLogs?.some((log) => log.oculusType === type),
@@ -109,6 +111,12 @@ export default function UpdateModal({
     setFormError("");
     setValues((prev) => ({ ...prev, [key]: value }));
   };
+
+  const sameDateExistingCount = job.updates.filter(
+    (entry) =>
+      entry.date === values.date &&
+      (!isEditing || entry._sequence !== editingEntry._sequence),
+  ).length;
 
   const title = isEditing
     ? "แก้ไขรายงานรายวัน"
@@ -140,13 +148,10 @@ export default function UpdateModal({
       return;
     }
 
-    const duplicateDate = job.updates.some(
-      (entry) =>
-        entry.date === values.date &&
-        (!isEditing || entry._sequence !== editingEntry._sequence),
-    );
-    if (duplicateDate) {
-      setFormError("มีรายงานของวันที่นี้อยู่แล้ว กรุณาเลือกวันที่อื่นหรือแก้ไขรายการเดิม");
+    if (!canRepeatSameDay && sameDateExistingCount > 0) {
+      setFormError(
+        "งานดูแลไอดีมีรายงานของวันที่นี้อยู่แล้ว กรุณาเลือกวันที่อื่นหรือแก้ไขรายการเดิม",
+      );
       return;
     }
 
@@ -499,6 +504,11 @@ export default function UpdateModal({
           {backdate && (
             <small className="mt-1 block text-xs text-[#929697]">
               เลือกวันที่ก่อนหน้านี้ที่ยังไม่ได้บันทึก (ระบบเลือกวันล่าสุดที่ว่างให้อัตโนมัติ)
+            </small>
+          )}
+          {!isEditing && canRepeatSameDay && sameDateExistingCount > 0 && (
+            <small className="mt-1 block text-xs text-[#c1c9a3]">
+              บันทึกเพิ่มเป็นครั้งที่ {sameDateExistingCount + 1} ของวันที่เลือก
             </small>
           )}
         </label>
