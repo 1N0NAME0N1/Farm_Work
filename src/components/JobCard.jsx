@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import genshinIcon from "../../assets/genshin-icon.jpg";
 import wuwaIcon from "../../assets/wuwa-icon.jpg";
 import {
@@ -10,6 +11,7 @@ import {
   summarizeJobProgress,
   today,
 } from "../constants/farming.js";
+import { supportsCustomerMessage } from "../lib/customerMessage.js";
 import { btn, btnPrimary, Status } from "./ui.jsx";
 
 export default function JobCard({
@@ -17,10 +19,20 @@ export default function JobCard({
   onDetail,
   onEdit,
   onUpdate,
+  onCopyMessage,
   readOnly = false,
   reportedToday = false,
   carriedOver = false,
 }) {
+  const [copied, setCopied] = useState(false);
+  const copyTimer = useRef(null);
+
+  useEffect(
+    () => () => {
+      if (copyTimer.current) window.clearTimeout(copyTimer.current);
+    },
+    [],
+  );
   const {
     selectedServices,
     gems,
@@ -78,6 +90,16 @@ export default function JobCard({
     Boolean(onUpdate) &&
     job.status === "active" &&
     (!reportedToday || canRepeatSameDay);
+  const canCopyMessage =
+    !readOnly && Boolean(onCopyMessage) && supportsCustomerMessage(job);
+
+  const handleCopyMessage = async () => {
+    const ok = await onCopyMessage?.(job);
+    if (!ok) return;
+    setCopied(true);
+    if (copyTimer.current) window.clearTimeout(copyTimer.current);
+    copyTimer.current = window.setTimeout(() => setCopied(false), 2000);
+  };
 
   return (
     <article
@@ -189,13 +211,24 @@ export default function JobCard({
         ) : (
           <span className="text-xs text-[#a1a5a6]">กดดูประวัติรายวัน</span>
         )}
-        <button
-          type="button"
-          onClick={onDetail}
-          className="min-h-10 rounded-lg border border-[#34383a] px-3 py-2 text-xs text-[#e9e9e4] transition hover:border-[#585b47] hover:bg-white/5"
-        >
-          ดูรายละเอียด
-        </button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {canCopyMessage && (
+            <button
+              type="button"
+              onClick={handleCopyMessage}
+              className="min-h-10 rounded-lg border border-[#585b47] bg-[#212523] px-3 py-2 text-xs text-[#d0d6c3] transition hover:border-[#80896b] hover:bg-[#2a2f26]"
+            >
+              {copied ? "คัดลอกแล้ว ✓" : "คัดลอกข้อความ"}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onDetail}
+            className="min-h-10 rounded-lg border border-[#34383a] px-3 py-2 text-xs text-[#e9e9e4] transition hover:border-[#585b47] hover:bg-white/5"
+          >
+            ดูรายละเอียด
+          </button>
+        </div>
       </div>
 
       {(canRecordToday || onEdit) && (

@@ -244,13 +244,15 @@ function App() {
   };
 
   const copyCustomerMessage = async (job, entry = null) => {
-    if (!supportsCustomerMessage(job)) return;
+    if (!supportsCustomerMessage(job)) return false;
     const text = buildCustomerMessage(job, { entry });
     try {
       await copyTextToClipboard(text);
       notify("คัดลอกข้อความส่งลูกค้าแล้ว");
+      return true;
     } catch {
       openMessage(job, entry);
+      return false;
     }
   };
 
@@ -842,6 +844,9 @@ function App() {
                       readOnly={!isOwner}
                       reportedToday={wasReportedToday(job)}
                       onDetail={() => openDetail(job)}
+                      onCopyMessage={
+                        isOwner ? () => copyCustomerMessage(job) : undefined
+                      }
                       onEdit={isOwner ? () => openJob(job) : undefined}
                       onUpdate={isOwner ? () => openUpdate(job) : undefined}
                     />
@@ -991,6 +996,9 @@ function App() {
                       readOnly={!isOwner}
                       reportedToday={wasReportedToday(job)}
                       onDetail={() => openDetail(job)}
+                      onCopyMessage={
+                        isOwner ? () => copyCustomerMessage(job) : undefined
+                      }
                       onEdit={isOwner ? () => openJob(job) : undefined}
                       onUpdate={isOwner ? () => openUpdate(job) : undefined}
                     />
@@ -1293,6 +1301,9 @@ function App() {
                       job.date.slice(0, 7) < selectedGameMonth
                     }
                     onDetail={() => openDetail(job)}
+                    onCopyMessage={
+                      isOwner ? () => copyCustomerMessage(job) : undefined
+                    }
                     onEdit={isOwner ? () => openJob(job) : undefined}
                     onUpdate={isOwner ? () => openUpdate(job) : undefined}
                   />
