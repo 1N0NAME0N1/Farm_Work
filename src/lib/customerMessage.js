@@ -85,6 +85,18 @@ function gemEarnedOf(entry) {
   return cEnd - cStart + (rEnd - rStart) * 160;
 }
 
+function rollEarnedOf(entry) {
+  if (
+    entry?.rollsEarned != null &&
+    Number.isFinite(Number(entry.rollsEarned))
+  ) {
+    return Number(entry.rollsEarned);
+  }
+  const rStart = Number(entry?.rollsStart) || 0;
+  const rEnd = Number(entry?.rollsEnd) || 0;
+  return rEnd - rStart;
+}
+
 export function buildCustomerMessageOptions(job) {
   const sorted = sortUpdatesChronologically(job?.updates || []);
   const options = [{ id: "latest", label: "สรุปวันล่าสุด (แนะนำ)", entry: null }];
@@ -161,6 +173,16 @@ export function buildCustomerMessage(job, options = {}) {
     const endGems = lastGem ? Number(lastGem.currencyEnd) || 0 : 0;
     const endRolls = lastGem ? Number(lastGem.rollsEnd) || 0 : 0;
     const earnedToday = gemScope.reduce((sum, item) => sum + gemEarnedOf(item), 0);
+    const rollsEarnedToday = gemScope.reduce(
+      (sum, item) => sum + rollEarnedOf(item),
+      0,
+    );
+    const rollGemsToday = rollsEarnedToday * 160;
+    const rawGemsToday = earnedToday - rollGemsToday;
+    const earnedBreakdown =
+      rollsEarnedToday > 0
+        ? ` (${fmt(rawGemsToday)}+${fmt(rollGemsToday)})`
+        : "";
     const totalEarned = history
       .filter(hasGemData)
       .reduce((sum, item) => sum + gemEarnedOf(item), 0);
@@ -172,7 +194,7 @@ export function buildCustomerMessage(job, options = {}) {
         `ก่อนฟาร์ม ${fmt(startGems)} ${unit} ${fmt(startRolls)} โรล`,
         `หลังฟาร์ม ${fmt(endGems)} ${unit} ${fmt(endRolls)} โรล`,
         "",
-        `วันนี้ฟาร์มได้ ${fmt(earnedToday)} ${unit}`,
+        `วันนี้ฟาร์มได้ ${fmt(earnedToday)} ${unit}${earnedBreakdown}`,
         `ความคืบหน้ารวม ${fmt(totalEarned)}/${fmt(targetGems)} ${unit}`,
       ].join("\n"),
     });
