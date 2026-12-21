@@ -91,7 +91,10 @@ export default function JobCard({
     job.status === "active" &&
     (!reportedToday || canRepeatSameDay);
   const canCopyMessage =
-    !readOnly && Boolean(onCopyMessage) && supportsCustomerMessage(job);
+    !readOnly &&
+    reportedToday &&
+    Boolean(onCopyMessage) &&
+    supportsCustomerMessage(job);
 
   const handleCopyMessage = async () => {
     const ok = await onCopyMessage?.(job);
