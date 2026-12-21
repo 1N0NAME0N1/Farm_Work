@@ -11,6 +11,10 @@ import {
   summarizeJobProgress,
   today,
 } from "../constants/farming.js";
+import {
+  entryHasMessageData,
+  supportsCustomerMessage,
+} from "../lib/customerMessage.js";
 import { btn, btnDanger, btnPrimary, Modal, Status } from "./ui.jsx";
 
 export default function DetailModal({
@@ -20,6 +24,8 @@ export default function DetailModal({
   busy = false,
   close,
   onCopyLink,
+  onOpenMessage,
+  onCopyMessage,
   onEdit,
   onUpdate,
   onBackdate,
@@ -92,6 +98,7 @@ export default function DetailModal({
       (b._sequence ?? 0) - (a._sequence ?? 0),
   );
 
+  const canMessage = !readOnly && supportsCustomerMessage(job);
   const canRecordToday =
     !readOnly &&
     Boolean(onUpdate) &&
@@ -104,14 +111,27 @@ export default function DetailModal({
       close={close}
       size="xl"
       headerActions={
-        onCopyLink ? (
-          <button
-            type="button"
-            onClick={() => onCopyLink(job)}
-            className="min-h-10 rounded-lg border border-[#34383a] bg-[#1b1e20] px-3 py-1.5 text-xs font-medium text-[#deded9] transition hover:border-[#585b47] hover:bg-[#222526]"
-          >
-            คัดลอกลิงก์
-          </button>
+        (canMessage && onOpenMessage) || onCopyLink ? (
+          <>
+            {canMessage && onOpenMessage && (
+              <button
+                type="button"
+                onClick={() => onOpenMessage(job)}
+                className="min-h-10 rounded-lg border border-[#585b47] bg-[#212523] px-3 py-1.5 text-xs font-medium text-[#d0d6c3] transition hover:border-[#80896b] hover:bg-[#2a2f26]"
+              >
+                ข้อความส่งลูกค้า
+              </button>
+            )}
+            {onCopyLink && (
+              <button
+                type="button"
+                onClick={() => onCopyLink(job)}
+                className="min-h-10 rounded-lg border border-[#34383a] bg-[#1b1e20] px-3 py-1.5 text-xs font-medium text-[#deded9] transition hover:border-[#585b47] hover:bg-[#222526]"
+              >
+                คัดลอกลิงก์
+              </button>
+            )}
+          </>
         ) : null
       }
     >
@@ -425,7 +445,19 @@ export default function DetailModal({
                     )}
                   </div>
                   {!readOnly && entry._sequence != null && (
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {canMessage &&
+                        onCopyMessage &&
+                        entryHasMessageData(job, entry) && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => onCopyMessage(job, entry)}
+                            className="min-h-9 rounded-md border border-[#585b47] bg-[#212523] px-3 py-1.5 text-xs text-[#d0d6c3] hover:border-[#80896b] hover:bg-[#2a2f26] disabled:opacity-60"
+                          >
+                            คัดลอกข้อความ
+                          </button>
+                        )}
                       <button
                         type="button"
                         disabled={busy}

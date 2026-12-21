@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import genshinIcon from "../assets/genshin-icon.jpg";
 import wuwaIcon from "../assets/wuwa-icon.jpg";
 import AuthModal from "./components/AuthModal.jsx";
+import CustomerMessageModal from "./components/CustomerMessageModal.jsx";
 import DetailModal from "./components/DetailModal.jsx";
 import JobCard from "./components/JobCard.jsx";
 import JobModal from "./components/JobModal.jsx";
@@ -30,6 +31,11 @@ import {
   today,
 } from "./constants/farming.js";
 import { hasJobReachedCompletion } from "./jobCompletion.js";
+import {
+  buildCustomerMessage,
+  copyTextToClipboard,
+  supportsCustomerMessage,
+} from "./lib/customerMessage.js";
 import { formatSupabaseError } from "./lib/errors.js";
 import {
   createSupabaseClient,
@@ -78,9 +84,10 @@ function App() {
   const [selected, setSelected] = useState(null);
   const [editing, setEditing] = useState(false);
   const [editingEntry, setEditingEntry] = useState(null);
+  const [messageEntry, setMessageEntry] = useState(null);
   const [backdating, setBackdating] = useState(false);
   const [confirmAction, setConfirmAction] = useState(null);
-  const [toast, setToast] = useState("");
+  const [toast, setToast] = useState(null);
   const [busy, setBusy] = useState(false);
   const [authMessage, setAuthMessage] = useState("");
   const [calendarMonth, setCalendarMonth] = useState(() => today().slice(0, 7));
@@ -110,10 +117,13 @@ function App() {
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
 
-  const notify = useCallback((message) => {
-    setToast(message);
+  const notify = useCallback((message, action = null) => {
+    setToast({ message, action });
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast(""), 3200);
+    toastTimer.current = window.setTimeout(
+      () => setToast(null),
+      action ? 7000 : 3200,
+    );
   }, []);
 
   const loadJobs = useCallback(async () => {
@@ -131,7 +141,9 @@ function App() {
       notify(`โหลดข้อมูลงานไม่สำเร็จ: ${message}`);
       return;
     }
-    setJobs((data || []).map(fromRow));
+    const loadedJobs = (data || []).map(fromRow);
+    setJobs(loadedJobs);
+    return loadedJobs;
   }, [client, notify]);
 
   useEffect(() => {
@@ -215,11 +227,30 @@ function App() {
   const copyJobLink = async (job) => {
     const shareUrl = `${window.location.origin}${window.location.pathname}#job=${job.id}`;
     try {
-      await navigator.clipboard.writeText(shareUrl);
+      await copyTextToClipboard(shareUrl);
       notify("คัดลอกลิงก์สำหรับส่งลูกค้าแล้ว");
     } catch {
       window.location.hash = `job=${job.id}`;
       notify("อัปเดตลิงก์ในแถบที่อยู่แล้ว สามารถคัดลอกจาก URL ได้เลย");
+    }
+  };
+
+  const openMessage = (job, entry = null) => {
+    if (!isOwner || !supportsCustomerMessage(job)) return;
+    setReturnToDetail(modal === "detail");
+    setSelected(job);
+    setMessageEntry(entry);
+    setModal("message");
+  };
+
+  const copyCustomerMessage = async (job, entry = null) => {
+    if (!supportsCustomerMessage(job)) return;
+    const text = buildCustomerMessage(job, { entry });
+    try {
+      await copyTextToClipboard(text);
+      notify("คัดลอกข้อความส่งลูกค้าแล้ว");
+    } catch {
+      openMessage(job, entry);
     }
   };
 
@@ -442,6 +473,7 @@ function App() {
 
   const closeSubModal = (nextSelected = null) => {
     setEditingEntry(null);
+    setMessageEntry(null);
     setBackdating(false);
     if (nextSelected) setSelected(nextSelected);
     if (returnToDetail) {
@@ -1374,6 +1406,7 @@ function App() {
               next.completedAt = null;
             }
 
+            let refreshedNext = next;
             setBusy(true);
             try {
               if (isEdit) {
@@ -1384,15 +1417,28 @@ function App() {
                 closeSubModal(next);
               } else {
                 await addDailyUpdate(next, entry);
-                await loadJobs();
-                closeSubModal(next);
+                const loaded = await loadJobs();
+                refreshedNext =
+                  loaded?.find((item) => item.id === next.id) || next;
+                closeSubModal(refreshedNext);
               }
               notify(
-                next.status === "completed" && old.status === "active"
+                refreshedNext.status === "completed" &&
+                  old.status === "active"
                   ? "ครบเงื่อนไขแล้ว ปิดงานเรียบร้อย"
                   : isEdit
                     ? "แก้ไขรายงานรายวันแล้ว"
                     : "บันทึกความคืบหน้าแล้ว",
+                supportsCustomerMessage(refreshedNext)
+                  ? {
+                      label: "คัดลอกข้อความ",
+                      onClick: () =>
+                        copyCustomerMessage(
+                          refreshedNext,
+                          isEdit ? entry : null,
+                        ),
+                    }
+                  : null,
               );
             } catch (error) {
               notify(`บันทึกไม่สำเร็จ: ${formatSupabaseError(error)}`);
@@ -1400,6 +1446,15 @@ function App() {
               setBusy(false);
             }
           }}
+        />
+      )}
+
+      {isOwner && modal === "message" && selected && (
+        <CustomerMessageModal
+          job={jobs.find((job) => job.id === selected.id) || selected}
+          initialEntry={messageEntry}
+          close={() => closeSubModal()}
+          notify={notify}
         />
       )}
 
@@ -1413,6 +1468,8 @@ function App() {
           )}
           close={closeDetail}
           onCopyLink={copyJobLink}
+          onOpenMessage={openMessage}
+          onCopyMessage={copyCustomerMessage}
           onEdit={() =>
             openJob(jobs.find((job) => job.id === selected.id) || selected)
           }
@@ -1470,9 +1527,25 @@ function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-lg border border-[#34383a] bg-[#deded9] px-4 py-3 text-sm text-[#0e0f10] md:bottom-6"
+          className="fixed bottom-20 left-1/2 z-50 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-lg border border-[#34383a] bg-[#deded9] px-4 py-2.5 text-sm text-[#0e0f10] md:bottom-6"
         >
-          {toast}
+          <span>{toast.message}</span>
+          {toast.action && (
+            <button
+              type="button"
+              onClick={() => {
+                const action = toast.action;
+                setToast(null);
+                if (toastTimer.current) {
+                  window.clearTimeout(toastTimer.current);
+                }
+                action.onClick();
+              }}
+              className="shrink-0 rounded-md bg-[#11130e] px-2.5 py-1 text-xs font-semibold text-[#d0d6c3] hover:bg-[#222526]"
+            >
+              {toast.action.label}
+            </button>
+          )}
         </div>
       )}
     </div>
