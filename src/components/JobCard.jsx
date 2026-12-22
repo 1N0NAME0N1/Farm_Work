@@ -39,6 +39,7 @@ export default function JobCard({
     gemProgress,
     oreTotals,
     oculusTotals,
+    shrineLevels,
     completedQuests,
     reportDates,
     reportedDays,
@@ -65,6 +66,10 @@ export default function JobCard({
         (oculusTotals[type] || 0) >= Number(job.oculusTargets[type]),
     ).length;
     details.push(`คูลัสครบ ${doneOculi}/${job.oculusTypes.length}`);
+  }
+  if (selectedServices.includes("shrine_upgrade")) {
+    const done = job.shrineTypes.filter((type) => (shrineLevels[type] || 0) >= Number(job.shrineTargets?.[type])).length;
+    details.push(`จุดบูชาถึงเป้า ${done}/${job.shrineTypes.length}`);
   }
   if (
     selectedServices.some((service) =>

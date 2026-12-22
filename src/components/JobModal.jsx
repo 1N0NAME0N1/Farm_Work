@@ -3,6 +3,7 @@ import {
   oculi,
   ores,
   serviceOptions,
+  shrines,
   servicesOf,
   today,
 } from "../constants/farming.js";
@@ -23,6 +24,8 @@ export default function JobModal({ job, editing, close, save, busy }) {
     oreTargets: job?.oreTargets || {},
     oculusTypes: job?.oculusTypes || [],
     oculusTargets: job?.oculusTargets || {},
+    shrineTypes: job?.shrineTypes || [],
+    shrineTargets: job?.shrineTargets || {},
     durationDays: job?.durationDays || "",
     status: job?.status || "active",
     date: job?.date || today(),
@@ -101,6 +104,19 @@ export default function JobModal({ job, editing, close, save, busy }) {
         return;
       }
     }
+    if (form.services.includes("shrine_upgrade")) {
+      if (!form.shrineTypes.length) {
+        setFormError("เลือกจุดบูชาอย่างน้อย 1 แห่ง");
+        return;
+      }
+      if (form.shrineTypes.some((type) => {
+        const target = Number(form.shrineTargets[type]);
+        return !Number.isInteger(target) || target < 1 || target > 50;
+      })) {
+        setFormError("กำหนดเลเวลเป้าหมายของแต่ละจุดบูชาเป็น 1–50");
+        return;
+      }
+    }
     if (
       form.services.some((service) =>
         ["world_quest", "story_quest"].includes(service),
@@ -145,6 +161,10 @@ export default function JobModal({ job, editing, close, save, busy }) {
         ? Object.fromEntries(
             form.oculusTypes.map((type) => [type, Number(form.oculusTargets[type])]),
           )
+        : {},
+      shrineTypes: form.services.includes("shrine_upgrade") ? form.shrineTypes : [],
+      shrineTargets: form.services.includes("shrine_upgrade")
+        ? Object.fromEntries(form.shrineTypes.map((type) => [type, Number(form.shrineTargets[type])]))
         : {},
       durationDays: form.services.includes("account_care")
         ? Number(form.durationDays)
@@ -197,6 +217,7 @@ export default function JobModal({ job, editing, close, save, busy }) {
                               "world_quest",
                               "story_quest",
                               "oculus_farm",
+                              "shrine_upgrade",
                             ].includes(service),
                         );
                   return {
@@ -397,6 +418,26 @@ export default function JobModal({ job, editing, close, save, busy }) {
                       })
                     }
                   />
+                )}
+              </label>
+            ))}
+          </fieldset>
+        )}
+        {form.services.includes("shrine_upgrade") && (
+          <fieldset className="grid gap-2">
+            <legend className="text-sm text-[#adb0b0]">จุดบูชาและเลเวลเป้าหมาย (สูงสุด Lv. 50)</legend>
+            {shrines.map(([type, label]) => (
+              <label key={type} className="grid min-h-11 grid-cols-[1fr_7.5rem] items-center gap-3 text-sm">
+                <span className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={form.shrineTypes.includes(type)}
+                    onChange={(event) => set("shrineTypes", event.target.checked ? [...form.shrineTypes, type] : form.shrineTypes.filter((item) => item !== type))}
+                  />
+                  {label}
+                </span>
+                {form.shrineTypes.includes(type) && (
+                  <input className={field} type="number" min="1" max="50" step="1" required placeholder="เป้าหมาย" value={form.shrineTargets[type] ?? ""} onChange={(event) => set("shrineTargets", { ...form.shrineTargets, [type]: event.target.value })} />
                 )}
               </label>
             ))}

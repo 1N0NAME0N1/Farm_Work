@@ -13,13 +13,28 @@ as $$
   from unnest(p_types) as selected(type);
 $$;
 
+create or replace function public.has_integer_targets_at_most(p_targets jsonb, p_types text[], p_max integer)
+returns boolean
+language sql
+immutable
+parallel safe
+as $$
+  select coalesce(bool_and(
+    case when jsonb_typeof(p_targets -> selected.type) = 'number' then
+      (p_targets ->> selected.type)::numeric <= p_max
+      and trunc((p_targets ->> selected.type)::numeric) = (p_targets ->> selected.type)::numeric
+    else false end
+  ), false)
+  from unnest(p_types) as selected(type);
+$$;
+
 create table if not exists public.farm_jobs (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null references auth.users(id) on delete cascade default auth.uid(),
   game text not null check (game in ('genshin', 'wuwa')),
   title text not null check (char_length(title) between 1 and 80),
   status text not null default 'active' check (status in ('active', 'completed')),
-  service text not null default 'gem_farm' check (service in ('gem_farm', 'ore_farm', 'oculus_farm', 'world_quest', 'story_quest', 'account_care')),
+  service text not null default 'gem_farm' check (service in ('gem_farm', 'ore_farm', 'oculus_farm', 'shrine_upgrade', 'world_quest', 'story_quest', 'account_care')),
   services text[] not null default array['gem_farm']::text[],
   duration_days integer not null default 0 check (duration_days >= 0),
   target_gems integer not null default 0 check (target_gems >= 0),
@@ -28,12 +43,14 @@ create table if not exists public.farm_jobs (
   ore_targets jsonb not null default '{}'::jsonb check (jsonb_typeof(ore_targets) = 'object'),
   oculus_types text[] not null default '{}'::text[],
   oculus_targets jsonb not null default '{}'::jsonb check (jsonb_typeof(oculus_targets) = 'object'),
+  shrine_types text[] not null default '{}'::text[],
+  shrine_targets jsonb not null default '{}'::jsonb check (jsonb_typeof(shrine_targets) = 'object'),
   completed_at timestamptz,
   job_date date not null,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint farm_jobs_ore_types_check check (ore_types <@ array['iron_chunk', 'white_iron_chunk', 'crystal_chunk', 'magical_crystal_chunk', 'amethyst_lump', 'starsilver', 'condessence_crystal']::text[]),
-  constraint farm_jobs_services_check check (cardinality(services) > 0 and services <@ array['gem_farm', 'ore_farm', 'oculus_farm', 'world_quest', 'story_quest', 'account_care']::text[] and service = any(services) and (game = 'genshin' or services <@ array['gem_farm', 'account_care']::text[])),
+  constraint farm_jobs_services_check check (cardinality(services) > 0 and services <@ array['gem_farm', 'ore_farm', 'oculus_farm', 'shrine_upgrade', 'world_quest', 'story_quest', 'account_care']::text[] and service = any(services) and (game = 'genshin' or services <@ array['gem_farm', 'account_care']::text[])),
   constraint farm_jobs_gem_service_check check ((services @> array['gem_farm']::text[] and target_gems > 0) or (not services @> array['gem_farm']::text[] and target_gems = 0)),
   constraint farm_jobs_quest_check check (((services && array['world_quest', 'story_quest']::text[]) and game = 'genshin' and target_quests > 0) or (not services && array['world_quest', 'story_quest']::text[] and target_quests = 0)),
   constraint farm_jobs_ore_target_keys_check check ((services @> array['ore_farm']::text[] and ore_targets ?& ore_types and ore_targets - ore_types = '{}'::jsonb and public.has_positive_integer_targets(ore_targets, ore_types)) or (not services @> array['ore_farm']::text[] and ore_targets = '{}'::jsonb)),
@@ -41,6 +58,7 @@ create table if not exists public.farm_jobs (
   constraint farm_jobs_oculus_types_check check (oculus_types <@ array['anemoculus', 'geoculus', 'electroculus', 'dendroculus', 'hydroculus', 'pyroculus', 'cryoculus', 'lunoculus']::text[]),
   constraint farm_jobs_oculus_target_values_check check ((services @> array['oculus_farm']::text[] and oculus_targets ?& oculus_types and oculus_targets - oculus_types = '{}'::jsonb and public.has_positive_integer_targets(oculus_targets, oculus_types)) or (not services @> array['oculus_farm']::text[] and oculus_targets = '{}'::jsonb)),
   constraint farm_jobs_oculus_farm_check check ((services @> array['oculus_farm']::text[] and game = 'genshin' and cardinality(oculus_types) > 0) or (not services @> array['oculus_farm']::text[] and cardinality(oculus_types) = 0)),
+  constraint farm_jobs_shrine_targets_check check ((services @> array['shrine_upgrade']::text[] and game = 'genshin' and cardinality(shrine_types) > 0 and shrine_targets ?& shrine_types and shrine_targets - shrine_types = '{}'::jsonb and public.has_positive_integer_targets(shrine_targets, shrine_types) and public.has_integer_targets_at_most(shrine_targets, shrine_types, 50)) or (not services @> array['shrine_upgrade']::text[] and cardinality(shrine_types) = 0 and shrine_targets = '{}'::jsonb)),
   constraint farm_jobs_account_duration_check check ((services @> array['account_care']::text[] and duration_days > 0) or (not services @> array['account_care']::text[] and duration_days = 0))
 );
 

@@ -7,6 +7,7 @@ export const serviceOptions = [
   ["gem_farm", "ฟาร์มเจม"],
   ["ore_farm", "ฟาร์มแร่"],
   ["oculus_farm", "ฟาร์มคูลัส"],
+  ["shrine_upgrade", "อัปจุดบูชา"],
   ["world_quest", "เควสโลก"],
   ["story_quest", "เควสเทพ / เควสตัวละคร"],
   ["account_care", "ดูแลไอดี"],
@@ -36,6 +37,13 @@ export const oculi = [
   ["pyroculus", "ไพโรคูลัส"],
   ["cryoculus", "ไครโอคูลัส"],
   ["lunoculus", "ลูโนคูลัส"],
+];
+
+export const shrines = [
+  ["sacred_sakura", "Sacred Sakura · อินาซึมะ"],
+  ["tree_of_dreams", "ต้นความฝันแห่ง Vanarana · สุเมรุ"],
+  ["fountain_of_lucine", "สระน้ำพุ Lucine · ฟอนเทน"],
+  ["tonas_flame", "Tona’s Flame · นาตลัน"],
 ];
 
 export const oreLabel = (type) => ores.find(([value]) => value === type)?.[1] || type;
@@ -267,6 +275,13 @@ export const fromRow = (row) => ({
     !Array.isArray(row.oculus_targets)
       ? row.oculus_targets
       : {},
+  shrineTypes: Array.isArray(row.shrine_types) ? row.shrine_types : [],
+  shrineTargets:
+    row.shrine_targets &&
+    typeof row.shrine_targets === "object" &&
+    !Array.isArray(row.shrine_targets)
+      ? row.shrine_targets
+      : {},
   agreedAmount:
     Number(
       row.farm_job_private?.agreed_amount ??
@@ -303,6 +318,12 @@ export const summarizeJobProgress = (job) => {
     }
     return totals;
   }, {});
+  const shrineLevels = updates.reduce((totals, entry) => {
+    for (const log of entry.shrineLogs || []) {
+      totals[log.shrineType] = Math.max(totals[log.shrineType] || 0, Number(log.end) || 0);
+    }
+    return totals;
+  }, {});
   const completedQuests = updates.reduce(
     (sum, entry) => sum + (Number(entry.questsCompleted) || 0),
     0,
@@ -320,6 +341,7 @@ export const summarizeJobProgress = (job) => {
     gemProgress,
     oreTotals,
     oculusTotals,
+    shrineLevels,
     completedQuests,
     reportDates,
     reportedDays: reportDates.length,

@@ -8,6 +8,7 @@ import {
   oculusLabel,
   oreLabel,
   serviceOptions,
+  shrines,
   summarizeJobProgress,
   today,
 } from "../constants/farming.js";
@@ -43,6 +44,7 @@ export default function DetailModal({
     gemProgress,
     oreTotals,
     oculusTotals,
+    shrineLevels,
     completedQuests,
     reportedDays,
   } = summarizeJobProgress(job);
@@ -51,6 +53,7 @@ export default function DetailModal({
   const gem = selectedServices.includes("gem_farm");
   const oreFarm = selectedServices.includes("ore_farm");
   const oculusFarm = selectedServices.includes("oculus_farm");
+  const shrineUpgrade = selectedServices.includes("shrine_upgrade");
   const questFarm = selectedServices.some((service) =>
     ["world_quest", "story_quest"].includes(service),
   );
@@ -251,6 +254,23 @@ export default function DetailModal({
                     </span>
                   </li>
                 );
+              })}
+            </ul>
+          </div>
+        )}
+
+        {shrineUpgrade && (
+          <div className="rounded-xl border border-[#2a2d30] bg-[#181a1c] p-4">
+            <p className="text-xs text-[#a1a5a6]">ความคืบหน้าจุดบูชา</p>
+            <ul className="mt-2 space-y-1.5 text-xs">
+              {job.shrineTypes.map((type) => {
+                const level = shrineLevels[type] || 0;
+                const target = Number(job.shrineTargets?.[type] || 0);
+                const done = level >= target;
+                return <li key={type} className="flex items-center justify-between gap-2">
+                  <span className="text-[#deded9]">{shrines.find(([key]) => key === type)?.[1] || type}</span>
+                  <span className={`tabular-nums ${done ? "text-[#b5c7ba]" : "text-[#a1a5a6]"}`}>Lv. {level} / {target}</span>
+                </li>;
               })}
             </ul>
           </div>
@@ -517,6 +537,13 @@ export default function DetailModal({
                           {Number(log.end || 0).toLocaleString("th-TH")} · +
                           {Number(log.earned || 0).toLocaleString("th-TH")}
                         </li>
+                      ))}
+                    </ul>
+                  )}
+                  {(entry.shrineLogs || []).length > 0 && (
+                    <ul className="mt-1 space-y-0.5 text-[#d0d6c3]">
+                      {entry.shrineLogs.map((log) => (
+                        <li key={log.shrineType}>{shrines.find(([type]) => type === log.shrineType)?.[1] || log.shrineType}: Lv. {log.start} → Lv. {log.end}</li>
                       ))}
                     </ul>
                   )}

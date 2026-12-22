@@ -6,6 +6,7 @@ import {
   latestMissingPastDate,
   oculusLabel,
   oreLabel,
+  shrines,
   servicesOf,
   summarizeJobProgress,
   tasksFor,
@@ -58,6 +59,7 @@ export default function UpdateModal({
   const gem = selectedServices.includes("gem_farm");
   const oreFarm = selectedServices.includes("ore_farm");
   const oculusFarm = selectedServices.includes("oculus_farm");
+  const shrineUpgrade = selectedServices.includes("shrine_upgrade");
   const questFarm = selectedServices.some((service) =>
     ["world_quest", "story_quest"].includes(service),
   );
@@ -138,6 +140,15 @@ export default function UpdateModal({
         ),
   );
 
+  const [shrineCounts, setShrineCounts] = useState(() =>
+    isEditing
+      ? Object.fromEntries(job.shrineTypes.map((type) => {
+          const log = editingEntry?.shrineLogs?.find((item) => item.shrineType === type);
+          return [type, { start: log?.start ?? 0, end: log?.end ?? "" }];
+        }))
+      : priorLogStartMap(job, job.shrineTypes, "shrineLogs", "shrineType", initialDate, backdate),
+  );
+
   const [formError, setFormError] = useState("");
   const set = (key, value) => {
     setDirty(true);
@@ -171,6 +182,12 @@ export default function UpdateModal({
         (progress.oculusTotals[type] || 0) >= Number(job.oculusTargets[type]),
     ).length;
     summaryLines.push(`คูลัสครบ ${doneOculi}/${job.oculusTypes.length} ประเภท`);
+  }
+  if (shrineUpgrade) {
+    const completedShrines = job.shrineTypes.filter((type) =>
+      (progress.shrineLevels[type] || 0) >= Number(job.shrineTargets?.[type]),
+    ).length;
+    summaryLines.push(`จุดบูชาถึงเป้า ${completedShrines}/${job.shrineTypes.length} แห่ง`);
   }
   if (questFarm) {
     const remainingQuests = Math.max(
@@ -448,6 +465,19 @@ export default function UpdateModal({
       entry.oculusLogs = oculusLogs;
     }
 
+    if (shrineUpgrade) {
+      const shrineLogs = job.shrineTypes.map((shrineType) => {
+        const start = Number(shrineCounts[shrineType]?.start);
+        const end = Number(shrineCounts[shrineType]?.end);
+        return { shrineType, start, end };
+      });
+      if (shrineLogs.some(({ start, end }) => !Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < start || end > 50)) {
+        setFormError("เลเวลจุดบูชาต้องเป็นจำนวนเต็ม 0–50 และเลเวลสิ้นวันต้องไม่น้อยกว่าเลเวลเริ่มต้น");
+        return;
+      }
+      entry.shrineLogs = shrineLogs;
+    }
+
     if (questFarm) {
       const count = Number(values.questsCompleted);
       if (!Number.isInteger(count) || count < 1) {
@@ -632,6 +662,26 @@ export default function UpdateModal({
                         }));
                       }}
                     />
+                  </label>
+                ))}
+              </fieldset>
+            ))}
+          </div>
+        )}
+
+        {shrineUpgrade && (
+          <div className="grid gap-3">
+            {job.shrineTypes.map((type) => (
+              <fieldset key={type} className="grid grid-cols-2 gap-3 rounded-lg border border-[#2a2d30] p-3">
+                <legend className="px-1 text-sm text-[#deded9]">{shrines.find(([key]) => key === type)?.[1] || type} · เป้า Lv. {job.shrineTargets[type]}</legend>
+                {[["start", "เลเวลเริ่ม"], ["end", "เลเวลสิ้นวัน"]].map(([key, label]) => (
+                  <label key={key} className="text-sm text-[#adb0b0]">
+                    {label}
+                    <input className={field} type="number" min={key === "end" ? shrineCounts[type]?.start ?? 0 : 0} max="50" step="1" required value={shrineCounts[type]?.[key] ?? ""} onChange={(event) => {
+                      setDirty(true);
+                      setFormError("");
+                      setShrineCounts((prev) => ({ ...prev, [type]: { ...prev[type], [key]: event.target.value } }));
+                    }} />
                   </label>
                 ))}
               </fieldset>

@@ -4,6 +4,7 @@ import {
   oculusLabel,
   oreLabel,
   servicesOf,
+  shrines,
   sortUpdatesChronologically,
 } from "../constants/farming.js";
 
@@ -52,6 +53,9 @@ const hasOreData = (entry) =>
 const hasOculusData = (entry) =>
   Array.isArray(entry?.oculusLogs) && entry.oculusLogs.length > 0;
 
+const hasShrineData = (entry) =>
+  Array.isArray(entry?.shrineLogs) && entry.shrineLogs.length > 0;
+
 const hasQuestData = (entry) => entry?.questsCompleted != null;
 
 export const entryHasMessageData = (job, entry) => {
@@ -61,6 +65,7 @@ export const entryHasMessageData = (job, entry) => {
     if (service === "gem_farm") return hasGemData(entry);
     if (service === "ore_farm") return hasOreData(entry);
     if (service === "oculus_farm") return hasOculusData(entry);
+    if (service === "shrine_upgrade") return hasShrineData(entry);
     if (service === "world_quest" || service === "story_quest") {
       return hasQuestData(entry);
     }
@@ -159,6 +164,7 @@ export function buildCustomerMessage(job, options = {}) {
   const blocks = [];
   const wantsGem = services.includes("gem_farm");
   const wantsOculus = services.includes("oculus_farm");
+  const wantsShrine = services.includes("shrine_upgrade");
   const wantsOre = services.includes("ore_farm");
   const wantsQuest = services.some(
     (service) => service === "world_quest" || service === "story_quest",
@@ -219,6 +225,17 @@ export function buildCustomerMessage(job, options = {}) {
     }
   }
 
+  if (wantsShrine) {
+    const names = Object.fromEntries(shrines.map(([type, label]) => [type, label.split(" · ")[0]]));
+    const logs = scopeEntries.flatMap((entry) => entry.shrineLogs || []);
+    if (logs.length) {
+      blocks.push({
+        type: "shrine",
+        text: logs.map((log) => `${names[log.shrineType] || log.shrineType} Lv. ${fmt(log.start)} → Lv. ${fmt(log.end)}`).join("\n"),
+      });
+    }
+  }
+
   if (wantsOre) {
     const oreTotals = {};
     for (const entry of history) {
@@ -260,7 +277,7 @@ export function buildCustomerMessage(job, options = {}) {
   if (!blocks.length) return header;
 
   // Match the user's exact spacing: blank line before gem block, direct newline before oculus/ore list
-  if (blocks.length === 1 && (blocks[0].type === "oculus" || blocks[0].type === "ore")) {
+  if (blocks.length === 1 && ["oculus", "ore", "shrine"].includes(blocks[0].type)) {
     return `${header}\n${blocks[0].text}`;
   }
 

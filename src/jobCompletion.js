@@ -18,6 +18,11 @@ export function hasJobReachedCompletion(job) {
       for (const entry of updates) for (const log of entry.oculusLogs || []) totals[log.oculusType] = (totals[log.oculusType] || 0) + (Number(log.earned) || 0);
       return job.oculusTypes?.length > 0 && job.oculusTypes.every((type) => Number(job.oculusTargets?.[type]) > 0 && (totals[type] || 0) >= Number(job.oculusTargets[type]));
     }
+    if (service === "shrine_upgrade") {
+      const levels = {};
+      for (const entry of updates) for (const log of entry.shrineLogs || []) levels[log.shrineType] = Math.max(levels[log.shrineType] || 0, Number(log.end) || 0);
+      return job.shrineTypes?.length > 0 && job.shrineTypes.every((type) => Number(job.shrineTargets?.[type]) > 0 && (levels[type] || 0) >= Number(job.shrineTargets[type]));
+    }
     if (service === "world_quest" || service === "story_quest") {
       const count = updates.reduce((sum, entry) => sum + (Number(entry.questsCompleted) || 0), 0);
       return Number(job.targetQuests) > 0 && count >= Number(job.targetQuests);

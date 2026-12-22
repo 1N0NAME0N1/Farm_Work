@@ -132,7 +132,7 @@ function App() {
     const { data, error } = await client
       .from("farm_jobs")
       .select(
-        "id, game, title, status, service, services, duration_days, target_gems, target_quests, ore_types, ore_targets, oculus_types, oculus_targets, completed_at, job_date, updated_at, farm_job_private(client, customer_conditions, agreed_amount), farm_job_updates(job_id, sequence, report_date, entry)",
+        "id, game, title, status, service, services, duration_days, target_gems, target_quests, ore_types, ore_targets, oculus_types, oculus_targets, shrine_types, shrine_targets, completed_at, job_date, updated_at, farm_job_private(client, customer_conditions, agreed_amount), farm_job_updates(job_id, sequence, report_date, entry)",
       )
       .order("job_date", { ascending: false });
     if (error) {
@@ -277,6 +277,8 @@ function App() {
       ore_targets: job.oreTargets,
       oculus_types: job.oculusTypes,
       oculus_targets: job.oculusTargets,
+      shrine_types: job.shrineTypes,
+      shrine_targets: job.shrineTargets,
       completed_at: job.completedAt,
       job_date: job.date,
       updated_at: new Date().toISOString(),
@@ -1058,6 +1060,7 @@ function App() {
                     <option value="gem_farm">ฟาร์มเจม</option>
                     <option value="ore_farm">ฟาร์มแร่</option>
                     <option value="oculus_farm">ฟาร์มคูลัส</option>
+                    <option value="shrine_upgrade">อัปจุดบูชา</option>
                     <option value="quest">เควส</option>
                     <option value="account_care">ดูแลไอดี</option>
                   </select>
