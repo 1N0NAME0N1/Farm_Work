@@ -132,7 +132,7 @@ function App() {
     const { data, error } = await client
       .from("farm_jobs")
       .select(
-        "id, game, title, status, service, services, duration_days, target_gems, target_quests, ore_types, ore_targets, oculus_types, oculus_targets, shrine_types, shrine_targets, completed_at, job_date, updated_at, farm_job_private(client, customer_conditions, agreed_amount), farm_job_updates(job_id, sequence, report_date, entry)",
+        "id, game, title, status, service, services, duration_days, target_gems, target_quests, ore_types, ore_targets, oculus_types, oculus_targets, shrine_types, shrine_targets, material_types, material_targets, monster_types, monster_targets, completed_at, job_date, updated_at, farm_job_private(client, customer_conditions, agreed_amount), farm_job_updates(job_id, sequence, report_date, entry)",
       )
       .order("job_date", { ascending: false });
     if (error) {
@@ -279,6 +279,10 @@ function App() {
       oculus_targets: job.oculusTargets,
       shrine_types: job.shrineTypes,
       shrine_targets: job.shrineTargets,
+      material_types: job.materialTypes,
+      material_targets: job.materialTargets,
+      monster_types: job.monsterTypes,
+      monster_targets: job.monsterTargets,
       completed_at: job.completedAt,
       job_date: job.date,
       updated_at: new Date().toISOString(),

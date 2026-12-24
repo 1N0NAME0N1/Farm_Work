@@ -9,6 +9,8 @@ import {
   oreLabel,
   serviceOptions,
   shrines,
+  materials,
+  monsterTasks,
   summarizeJobProgress,
   today,
 } from "../constants/farming.js";
@@ -45,6 +47,8 @@ export default function DetailModal({
     oreTotals,
     oculusTotals,
     shrineLevels,
+    materialTotals,
+    monsterTotals,
     completedQuests,
     reportedDays,
   } = summarizeJobProgress(job);
@@ -54,6 +58,8 @@ export default function DetailModal({
   const oreFarm = selectedServices.includes("ore_farm");
   const oculusFarm = selectedServices.includes("oculus_farm");
   const shrineUpgrade = selectedServices.includes("shrine_upgrade");
+  const materialFarm = selectedServices.includes("material_farm");
+  const monsterFarm = selectedServices.includes("monster_farm");
   const questFarm = selectedServices.some((service) =>
     ["world_quest", "story_quest"].includes(service),
   );
@@ -275,6 +281,7 @@ export default function DetailModal({
             </ul>
           </div>
         )}
+        {[{ enabled: materialFarm, types: job.materialTypes, targets: job.materialTargets, totals: materialTotals, items: materials, title: "เก็บของ / วัตถุดิบ", unit: "ชิ้น / ตัว" }, { enabled: monsterFarm, types: job.monsterTypes, targets: job.monsterTargets, totals: monsterTotals, items: monsterTasks, title: "ตบมอน", unit: "รอบ" }].filter((group) => group.enabled).map((group) => <div key={group.title} className="rounded-xl border border-[#2a2d30] bg-[#181a1c] p-4"><p className="text-xs text-[#a1a5a6]">{group.title}</p><ul className="mt-2 space-y-1.5 text-xs">{group.types.map((type) => { const total = group.totals[type] || 0; const target = Number(group.targets[type] || 0); const done = total >= target; return <li key={type} className="flex items-center justify-between gap-2"><span className="text-[#deded9]">{group.items.find(([key]) => key === type)?.[1] || type}</span><span className={`tabular-nums ${done ? "text-[#b5c7ba]" : "text-[#a1a5a6]"}`}>{total} / {target} {group.unit}</span></li>; })}</ul></div>)}
 
         {questFarm && (
           <div className="rounded-xl border border-[#2a2d30] bg-[#181a1c] p-4">
@@ -547,6 +554,7 @@ export default function DetailModal({
                       ))}
                     </ul>
                   )}
+                  {[...(entry.materialLogs || []).map((log) => ({ ...log, label: materials.find(([type]) => type === log.materialType)?.[1] || log.materialType })), ...(entry.monsterLogs || []).map((log) => ({ ...log, label: monsterTasks.find(([type]) => type === log.monsterType)?.[1] || log.monsterType }))].map((log) => <p key={log.label}>{log.label}: {log.start} → {log.end} (+{log.earned})</p>)}
 
                   {entry.questsCompleted != null && (
                     <p className="text-[#d0d6c3]">

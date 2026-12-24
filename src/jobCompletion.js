@@ -23,6 +23,12 @@ export function hasJobReachedCompletion(job) {
       for (const entry of updates) for (const log of entry.shrineLogs || []) levels[log.shrineType] = Math.max(levels[log.shrineType] || 0, Number(log.end) || 0);
       return job.shrineTypes?.length > 0 && job.shrineTypes.every((type) => Number(job.shrineTargets?.[type]) > 0 && (levels[type] || 0) >= Number(job.shrineTargets[type]));
     }
+    if (service === "material_farm" || service === "monster_farm") {
+      const [types, targets, key, typeKey] = service === "material_farm" ? [job.materialTypes, job.materialTargets, "materialLogs", "materialType"] : [job.monsterTypes, job.monsterTargets, "monsterLogs", "monsterType"];
+      const totals = {};
+      for (const entry of updates) for (const log of entry[key] || []) totals[log[typeKey]] = (totals[log[typeKey]] || 0) + (Number(log.earned) || 0);
+      return types?.length > 0 && types.every((type) => Number(targets?.[type]) > 0 && (totals[type] || 0) >= Number(targets[type]));
+    }
     if (service === "world_quest" || service === "story_quest") {
       const count = updates.reduce((sum, entry) => sum + (Number(entry.questsCompleted) || 0), 0);
       return Number(job.targetQuests) > 0 && count >= Number(job.targetQuests);

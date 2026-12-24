@@ -5,6 +5,8 @@ import {
   oreLabel,
   servicesOf,
   shrines,
+  materials,
+  monsterTasks,
   sortUpdatesChronologically,
 } from "../constants/farming.js";
 
@@ -56,6 +58,9 @@ const hasOculusData = (entry) =>
 const hasShrineData = (entry) =>
   Array.isArray(entry?.shrineLogs) && entry.shrineLogs.length > 0;
 
+const hasMaterialData = (entry) => Array.isArray(entry?.materialLogs) && entry.materialLogs.length > 0;
+const hasMonsterData = (entry) => Array.isArray(entry?.monsterLogs) && entry.monsterLogs.length > 0;
+
 const hasQuestData = (entry) => entry?.questsCompleted != null;
 
 export const entryHasMessageData = (job, entry) => {
@@ -66,6 +71,8 @@ export const entryHasMessageData = (job, entry) => {
     if (service === "ore_farm") return hasOreData(entry);
     if (service === "oculus_farm") return hasOculusData(entry);
     if (service === "shrine_upgrade") return hasShrineData(entry);
+    if (service === "material_farm") return hasMaterialData(entry);
+    if (service === "monster_farm") return hasMonsterData(entry);
     if (service === "world_quest" || service === "story_quest") {
       return hasQuestData(entry);
     }
@@ -165,6 +172,8 @@ export function buildCustomerMessage(job, options = {}) {
   const wantsGem = services.includes("gem_farm");
   const wantsOculus = services.includes("oculus_farm");
   const wantsShrine = services.includes("shrine_upgrade");
+  const wantsMaterials = services.includes("material_farm");
+  const wantsMonsters = services.includes("monster_farm");
   const wantsOre = services.includes("ore_farm");
   const wantsQuest = services.some(
     (service) => service === "world_quest" || service === "story_quest",
@@ -236,6 +245,13 @@ export function buildCustomerMessage(job, options = {}) {
     }
   }
 
+  for (const [enabled, key, typeKey, options, label] of [[wantsMaterials, "materialLogs", "materialType", materials, "materials"], [wantsMonsters, "monsterLogs", "monsterType", monsterTasks, "monsters"]]) {
+    if (!enabled) continue;
+    const names = Object.fromEntries(options.map(([type, name]) => [type, name]));
+    const logs = scopeEntries.flatMap((entry) => entry[key] || []);
+    if (logs.length) blocks.push({ type: label, text: logs.map((log) => `${names[log[typeKey]] || log[typeKey]}: ${fmt(log.start)} → ${fmt(log.end)} (+${fmt(log.earned)})`).join("\n") });
+  }
+
   if (wantsOre) {
     const oreTotals = {};
     for (const entry of history) {
@@ -277,7 +293,7 @@ export function buildCustomerMessage(job, options = {}) {
   if (!blocks.length) return header;
 
   // Match the user's exact spacing: blank line before gem block, direct newline before oculus/ore list
-  if (blocks.length === 1 && ["oculus", "ore", "shrine"].includes(blocks[0].type)) {
+  if (blocks.length === 1 && ["oculus", "ore", "shrine", "materials", "monsters"].includes(blocks[0].type)) {
     return `${header}\n${blocks[0].text}`;
   }
 

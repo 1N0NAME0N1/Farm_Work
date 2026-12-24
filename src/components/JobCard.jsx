@@ -40,6 +40,8 @@ export default function JobCard({
     oreTotals,
     oculusTotals,
     shrineLevels,
+    materialTotals,
+    monsterTotals,
     completedQuests,
     reportDates,
     reportedDays,
@@ -71,6 +73,8 @@ export default function JobCard({
     const done = job.shrineTypes.filter((type) => (shrineLevels[type] || 0) >= Number(job.shrineTargets?.[type])).length;
     details.push(`จุดบูชาถึงเป้า ${done}/${job.shrineTypes.length}`);
   }
+  if (selectedServices.includes("material_farm")) details.push(`เก็บของ ${job.materialTypes.filter((type) => (materialTotals[type] || 0) >= Number(job.materialTargets[type])).length}/${job.materialTypes.length}`);
+  if (selectedServices.includes("monster_farm")) details.push(`ตบมอน ${job.monsterTypes.filter((type) => (monsterTotals[type] || 0) >= Number(job.monsterTargets[type])).length}/${job.monsterTypes.length}`);
   if (
     selectedServices.some((service) =>
       ["world_quest", "story_quest"].includes(service),

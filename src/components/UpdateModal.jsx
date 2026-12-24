@@ -4,6 +4,8 @@ import {
   checklistChecksFor,
   currency,
   latestMissingPastDate,
+  materials,
+  monsterTasks,
   oculusLabel,
   oreLabel,
   shrines,
@@ -60,6 +62,8 @@ export default function UpdateModal({
   const oreFarm = selectedServices.includes("ore_farm");
   const oculusFarm = selectedServices.includes("oculus_farm");
   const shrineUpgrade = selectedServices.includes("shrine_upgrade");
+  const materialFarm = selectedServices.includes("material_farm");
+  const monsterFarm = selectedServices.includes("monster_farm");
   const questFarm = selectedServices.some((service) =>
     ["world_quest", "story_quest"].includes(service),
   );
@@ -148,6 +152,8 @@ export default function UpdateModal({
         }))
       : priorLogStartMap(job, job.shrineTypes, "shrineLogs", "shrineType", initialDate, backdate),
   );
+  const [materialCounts, setMaterialCounts] = useState(() => isEditing ? Object.fromEntries(job.materialTypes.map((type) => { const log = editingEntry?.materialLogs?.find((item) => item.materialType === type); return [type, { start: log?.start ?? 0, end: log?.end ?? "" }]; })) : priorLogStartMap(job, job.materialTypes, "materialLogs", "materialType", initialDate, backdate));
+  const [monsterCounts, setMonsterCounts] = useState(() => isEditing ? Object.fromEntries(job.monsterTypes.map((type) => { const log = editingEntry?.monsterLogs?.find((item) => item.monsterType === type); return [type, { start: log?.start ?? 0, end: log?.end ?? "" }]; })) : priorLogStartMap(job, job.monsterTypes, "monsterLogs", "monsterType", initialDate, backdate));
 
   const [formError, setFormError] = useState("");
   const set = (key, value) => {
@@ -189,6 +195,8 @@ export default function UpdateModal({
     ).length;
     summaryLines.push(`จุดบูชาถึงเป้า ${completedShrines}/${job.shrineTypes.length} แห่ง`);
   }
+  if (materialFarm) summaryLines.push(`ของสะสม ${job.materialTypes.filter((type) => (progress.materialTotals[type] || 0) >= Number(job.materialTargets[type])).length}/${job.materialTypes.length} รายการ`);
+  if (monsterFarm) summaryLines.push(`ตบมอน ${job.monsterTypes.filter((type) => (progress.monsterTotals[type] || 0) >= Number(job.monsterTargets[type])).length}/${job.monsterTypes.length} รายการ`);
   if (questFarm) {
     const remainingQuests = Math.max(
       0,
@@ -477,6 +485,12 @@ export default function UpdateModal({
       }
       entry.shrineLogs = shrineLogs;
     }
+    for (const [enabled, types, counts, typeKey, logKey, label] of [[materialFarm, job.materialTypes, materialCounts, "materialType", "materialLogs", "จำนวนของที่เก็บ"], [monsterFarm, job.monsterTypes, monsterCounts, "monsterType", "monsterLogs", "จำนวนรอบตบมอน"]]) {
+      if (!enabled) continue;
+      const logs = types.map((type) => ({ [typeKey]: type, start: Number(counts[type]?.start), end: Number(counts[type]?.end), earned: Number(counts[type]?.end) - Number(counts[type]?.start) }));
+      if (logs.some(({ start, end }) => !Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < start)) { setFormError(`${label}ต้องเป็นจำนวนเต็ม และยอดสิ้นวันต้องไม่น้อยกว่ายอดเริ่มต้น`); return; }
+      entry[logKey] = logs;
+    }
 
     if (questFarm) {
       const count = Number(values.questsCompleted);
@@ -688,6 +702,9 @@ export default function UpdateModal({
             ))}
           </div>
         )}
+        {[{ enabled: materialFarm, types: job.materialTypes, items: materials, counts: materialCounts, setCounts: setMaterialCounts, targetKey: "materialTargets", unit: "ชิ้น / ตัว" }, { enabled: monsterFarm, types: job.monsterTypes, items: monsterTasks, counts: monsterCounts, setCounts: setMonsterCounts, targetKey: "monsterTargets", unit: "รอบ" }].filter((group) => group.enabled).map((group) => (
+          <div key={group.targetKey} className="grid gap-3">{group.types.map((type) => <fieldset key={type} className="grid grid-cols-2 gap-3 rounded-lg border border-[#2a2d30] p-3"><legend className="px-1 text-sm text-[#deded9]">{group.items.find(([key]) => key === type)?.[1] || type} · เป้า {job[group.targetKey][type]} {group.unit}</legend>{[["start", "ยอดเริ่ม"], ["end", "ยอดสิ้นวัน"]].map(([key, label]) => <label key={key} className="text-sm text-[#adb0b0]">{label}<input className={field} type="number" min={key === "end" ? group.counts[type]?.start ?? 0 : 0} step="1" required value={group.counts[type]?.[key] ?? ""} onChange={(event) => { setDirty(true); setFormError(""); group.setCounts((prev) => ({ ...prev, [type]: { ...prev[type], [key]: event.target.value } })); }} /></label>)}</fieldset>)}</div>
+        ))}
 
         {questFarm && (
           <label className="text-sm text-[#adb0b0]">

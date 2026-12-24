@@ -2,6 +2,8 @@ import { useState } from "react";
 import {
   oculi,
   ores,
+  materials,
+  monsterTasks,
   serviceOptions,
   shrines,
   servicesOf,
@@ -26,6 +28,10 @@ export default function JobModal({ job, editing, close, save, busy }) {
     oculusTargets: job?.oculusTargets || {},
     shrineTypes: job?.shrineTypes || [],
     shrineTargets: job?.shrineTargets || {},
+    materialTypes: job?.materialTypes || [],
+    materialTargets: job?.materialTargets || {},
+    monsterTypes: job?.monsterTypes || [],
+    monsterTargets: job?.monsterTargets || {},
     durationDays: job?.durationDays || "",
     status: job?.status || "active",
     date: job?.date || today(),
@@ -117,6 +123,13 @@ export default function JobModal({ job, editing, close, save, busy }) {
         return;
       }
     }
+    for (const [service, types, targets, label] of [["material_farm", form.materialTypes, form.materialTargets, "ของที่เก็บ"], ["monster_farm", form.monsterTypes, form.monsterTargets, "งานตบมอน"]]) {
+      if (!form.services.includes(service)) continue;
+      if (!types.length || types.some((type) => !Number.isInteger(Number(targets[type])) || Number(targets[type]) < 1)) {
+        setFormError(`เลือก${label}และกำหนดเป้าหมายอย่างน้อย 1 รายการ`);
+        return;
+      }
+    }
     if (
       form.services.some((service) =>
         ["world_quest", "story_quest"].includes(service),
@@ -166,6 +179,10 @@ export default function JobModal({ job, editing, close, save, busy }) {
       shrineTargets: form.services.includes("shrine_upgrade")
         ? Object.fromEntries(form.shrineTypes.map((type) => [type, Number(form.shrineTargets[type])]))
         : {},
+      materialTypes: form.services.includes("material_farm") ? form.materialTypes : [],
+      materialTargets: form.services.includes("material_farm") ? Object.fromEntries(form.materialTypes.map((type) => [type, Number(form.materialTargets[type])])) : {},
+      monsterTypes: form.services.includes("monster_farm") ? form.monsterTypes : [],
+      monsterTargets: form.services.includes("monster_farm") ? Object.fromEntries(form.monsterTypes.map((type) => [type, Number(form.monsterTargets[type])])) : {},
       durationDays: form.services.includes("account_care")
         ? Number(form.durationDays)
         : 0,
@@ -218,6 +235,8 @@ export default function JobModal({ job, editing, close, save, busy }) {
                               "story_quest",
                               "oculus_farm",
                               "shrine_upgrade",
+                              "material_farm",
+                              "monster_farm",
                             ].includes(service),
                         );
                   return {
@@ -443,6 +462,15 @@ export default function JobModal({ job, editing, close, save, busy }) {
             ))}
           </fieldset>
         )}
+        {[{ service: "material_farm", items: materials, typesKey: "materialTypes", targetsKey: "materialTargets", heading: "ชนิดของที่เก็บและจำนวนเป้าหมาย" }, { service: "monster_farm", items: monsterTasks, typesKey: "monsterTypes", targetsKey: "monsterTargets", heading: "ประเภทตบมอนและจำนวนรอบเป้าหมาย" }].map(({ service, items, typesKey, targetsKey, heading }) => form.services.includes(service) && (
+          <fieldset key={service} className="grid gap-2">
+            <legend className="text-sm text-[#adb0b0]">{heading}</legend>
+            {items.map(([type, label]) => <label key={type} className="grid min-h-11 grid-cols-[1fr_7.5rem] items-center gap-3 text-sm">
+              <span className="flex items-center gap-2"><input type="checkbox" checked={form[typesKey].includes(type)} onChange={(event) => set(typesKey, event.target.checked ? [...form[typesKey], type] : form[typesKey].filter((item) => item !== type))} />{label}</span>
+              {form[typesKey].includes(type) && <input className={field} type="number" min="1" step="1" required placeholder="เป้าหมาย" value={form[targetsKey][type] ?? ""} onChange={(event) => set(targetsKey, { ...form[targetsKey], [type]: event.target.value })} />}
+            </label>)}
+          </fieldset>
+        ))}
         {form.services.includes("account_care") &&
           input("ระยะเวลางาน (วัน)", "durationDays", {
             type: "number",

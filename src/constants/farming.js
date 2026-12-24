@@ -8,6 +8,8 @@ export const serviceOptions = [
   ["ore_farm", "ฟาร์มแร่"],
   ["oculus_farm", "ฟาร์มคูลัส"],
   ["shrine_upgrade", "อัปจุดบูชา"],
+  ["material_farm", "เก็บของ / วัตถุดิบ"],
+  ["monster_farm", "ตบมอน"],
   ["world_quest", "เควสโลก"],
   ["story_quest", "เควสเทพ / เควสตัวละคร"],
   ["account_care", "ดูแลไอดี"],
@@ -44,6 +46,24 @@ export const shrines = [
   ["tree_of_dreams", "ต้นความฝันแห่ง Vanarana · สุเมรุ"],
   ["fountain_of_lucine", "สระน้ำพุ Lucine · ฟอนเทน"],
   ["tonas_flame", "Tona’s Flame · นาตลัน"],
+];
+
+export const materials = [
+  ["map_flower_ore", "ดอกไม้ / แร่ (ของในแมพ)"],
+  ["wood", "ไม้"],
+  ["butterfly", "ผีเสื้อ"],
+  ["map_misc", "เนื้อ / ไข่ / เห็ด / วัตถุดิบอื่น"],
+  ["mob_gray", "ของมอนสีเทา"],
+  ["mob_green", "ของมอนสีเขียว"],
+  ["mob_blue", "ของมอนสีฟ้า"],
+  ["mob_purple", "ของมอนสีม่วง"],
+];
+
+export const monsterTasks = [
+  ["ley_line", "Layline"],
+  ["domain", "ลงดันเจี้ยน"],
+  ["world_boss", "บอสโลก"],
+  ["weekly_boss", "บอสรายสัปดาห์"],
 ];
 
 export const oreLabel = (type) => ores.find(([value]) => value === type)?.[1] || type;
@@ -282,6 +302,10 @@ export const fromRow = (row) => ({
     !Array.isArray(row.shrine_targets)
       ? row.shrine_targets
       : {},
+  materialTypes: Array.isArray(row.material_types) ? row.material_types : [],
+  materialTargets: row.material_targets && typeof row.material_targets === "object" && !Array.isArray(row.material_targets) ? row.material_targets : {},
+  monsterTypes: Array.isArray(row.monster_types) ? row.monster_types : [],
+  monsterTargets: row.monster_targets && typeof row.monster_targets === "object" && !Array.isArray(row.monster_targets) ? row.monster_targets : {},
   agreedAmount:
     Number(
       row.farm_job_private?.agreed_amount ??
@@ -324,6 +348,14 @@ export const summarizeJobProgress = (job) => {
     }
     return totals;
   }, {});
+  const materialTotals = updates.reduce((totals, entry) => {
+    for (const log of entry.materialLogs || []) totals[log.materialType] = (totals[log.materialType] || 0) + (Number(log.earned) || 0);
+    return totals;
+  }, {});
+  const monsterTotals = updates.reduce((totals, entry) => {
+    for (const log of entry.monsterLogs || []) totals[log.monsterType] = (totals[log.monsterType] || 0) + (Number(log.earned) || 0);
+    return totals;
+  }, {});
   const completedQuests = updates.reduce(
     (sum, entry) => sum + (Number(entry.questsCompleted) || 0),
     0,
@@ -342,6 +374,8 @@ export const summarizeJobProgress = (job) => {
     oreTotals,
     oculusTotals,
     shrineLevels,
+    materialTotals,
+    monsterTotals,
     completedQuests,
     reportDates,
     reportedDays: reportDates.length,
