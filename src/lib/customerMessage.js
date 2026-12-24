@@ -169,6 +169,7 @@ export function buildCustomerMessage(job, options = {}) {
       : [];
 
   const blocks = [];
+  const finalSummary = [];
   const wantsGem = services.includes("gem_farm");
   const wantsOculus = services.includes("oculus_farm");
   const wantsShrine = services.includes("shrine_upgrade");
@@ -208,11 +209,9 @@ export function buildCustomerMessage(job, options = {}) {
       text: [
         `ก่อนฟาร์ม ${fmt(startGems)} ${unit} ${fmt(startRolls)} โรล`,
         `หลังฟาร์ม ${fmt(endGems)} ${unit} ${fmt(endRolls)} โรล`,
-        "",
-        `วันนี้ฟาร์มได้ ${fmt(earnedToday)} ${unit}${earnedBreakdown}`,
-        `ความคืบหน้ารวม ${fmt(totalEarned)}/${fmt(targetGems)} ${unit}`,
       ].join("\n"),
     });
+    finalSummary.push(`ฟาร์มวันนี้ ${fmt(earnedToday)} ${unit}${earnedBreakdown} · รวม ${fmt(totalEarned)}/${fmt(targetGems)} ${unit}`);
   }
 
   if (wantsOculus) {
@@ -249,7 +248,14 @@ export function buildCustomerMessage(job, options = {}) {
     if (!enabled) continue;
     const names = Object.fromEntries(options.map(([type, name]) => [type, name]));
     const logs = scopeEntries.flatMap((entry) => entry[key] || []);
-    if (logs.length) blocks.push({ type: label, text: logs.map((log) => `${names[log[typeKey]] || log[typeKey]}: ${fmt(log.start)} → ${fmt(log.end)} (+${fmt(log.earned)})`).join("\n") });
+    if (logs.length) {
+      blocks.push({ type: label, text: logs.map((log) => `${names[log[typeKey]] || log[typeKey]}: ${fmt(log.start)} → ${fmt(log.end)} (+${fmt(log.earned)})`).join("\n") });
+      const totals = {};
+      for (const entry of history) for (const log of entry[key] || []) totals[log[typeKey]] = (totals[log[typeKey]] || 0) + (Number(log.earned) || 0);
+      const types = label === "materials" ? job.materialTypes : job.monsterTypes;
+      const targets = label === "materials" ? job.materialTargets : job.monsterTargets;
+      finalSummary.push(`${label === "materials" ? "เก็บของรวม" : "ตบมอนรวม"}: ${types.map((type) => `${names[type]} ${fmt(totals[type] || 0)}/${fmt(targets?.[type] || 0)}`).join(" · ")}`);
+    }
   }
 
   if (wantsOre) {
@@ -291,13 +297,8 @@ export function buildCustomerMessage(job, options = {}) {
   }
 
   if (!blocks.length) return header;
-
-  // Match the user's exact spacing: blank line before gem block, direct newline before oculus/ore list
-  if (blocks.length === 1 && ["oculus", "ore", "shrine", "materials", "monsters"].includes(blocks[0].type)) {
-    return `${header}\n${blocks[0].text}`;
-  }
-
-  return `${header}\n\n${blocks.map((block) => block.text).join("\n\n")}`;
+  const summary = finalSummary.length ? `\n\nสรุปรวม\n${finalSummary.join("\n")}` : "";
+  return `${header}\n\n${blocks.map((block) => block.text).join("\n\n")}${summary}`;
 }
 
 export async function copyTextToClipboard(text) {
